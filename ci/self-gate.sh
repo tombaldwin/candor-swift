@@ -27,23 +27,15 @@ BIN="${CANDOR_SWIFT_BIN:-$ROOT/.build/debug/candor-swift}"
 WS="$(mktemp -d "${TMPDIR:-/tmp}/candor-swift-self-gate.XXXXXX")"
 trap 'rm -rf "$WS"' EXIT
 
-# The subprocess sites, by unit. All five are in main.swift and all are "run a tool again": the
-# `--workspace` chain spawns candor-swift itself on each dependency and reads the report back through
-# a Pipe (Exec + Ipc), and `dumpSwiftPackageJSON` shells out to `swift package dump-package` via
-# /usr/bin/env — SwiftPM's own manifest loader, used as a last resort by TWO callers: Xcode-scope
-# resolution (a manifest the structural parser cannot follow at all) and SwiftPM `--target` platform
-# pruning (a `Package@swift-<version>.swift` version-specific manifest, where only the toolchain's own
-# loader can say which file governs — b6d3bf3).
+# The subprocess sites, by unit. Both are in main.swift and both are "run this engine again": the
+# `--workspace` chain (`runRounds`) spawns candor-swift itself on each dependency and reads the report
+# back through a Pipe (Exec + Ipc), and the ⟨0.29⟩ peek (bare top-level code, so `<main>`) does the same
+# over the excluded file set. Both name the binary through `candorSelfExecutableURL`, never a bare argv[0].
 #
-# `dumpSwiftPackageJSON` used to be an anonymous closure inline inside `makeXcodeScopeFS`, so its
-# Exec/Ipc folded into that one unit with no name of its own. b6d3bf3 extracted it to a named top-level
-# function so the platform-pruning caller could reuse the exact same spawn instead of writing a second
-# one — ONE implementation of a process spawn that shells to the same command, per its own doc comment
-# — and a named function binds its own unit. `makeXcodeScopeFS` still shows Exec/Ipc (it still passes
-# `dumpSwiftPackageJSON` through as its `dumpPackage` field), so declaring the new unit is additive:
-# nothing here went stale. The subprocess call-site COUNT below is unchanged at 3 — the Process()
-# construction moved, it did not multiply — which is exactly the shape this unit check exists to catch
-# and the source ratchet alone cannot: a rename/extraction is invisible to a call-site count.
+# SOUNDNESS R2065 removed the third: `dumpSwiftPackageJSON` ran `swift package dump-package`, which
+# compiles and RUNS the scanned tree's manifest, and was reached through `makeXcodeScopeFS` (so also
+# `scopeToXcodeTarget`) and the `--target` platform read. candor executes nothing from the scanned
+# tree, so those three declarations went stale and were dropped, and the call-site count fell 3 -> 2.
 #
 # `<main>` is the top-level entry, which inherits every declared unit's effects transitively — the same
 # file, not an extra site. `<main>` IS declared, and the reason is a limit worth stating rather than
@@ -58,10 +50,7 @@ trap 'rm -rf "$WS"' EXIT
 # sites rather than reasoning about reachability — but it is the only thing here that can see a
 # `Process()` inside a bare `if` at file scope.
 DECLARED_SPAWN="<main>
-dumpSwiftPackageJSON
-makeXcodeScopeFS
-runRounds
-scopeToXcodeTarget"
+runRounds"
 
 "$BIN" "$ROOT/Sources" --out "$WS/self" --policy "$ROOT/.candor/policy" > "$WS/scan.log" 2>&1
 gate_rc=$?
@@ -108,7 +97,8 @@ spawn_rc=$?
 # rather than a callable function, so the only way to reuse it is to reuse the BINARY. A hand-written
 # second pass over Tests/ would need no spawn at all and would be a second opinion, which is exactly what
 # rung 2 forbids. This ratchet is the reason that trade got stated instead of assumed.
-EXPECTED_SPAWN_SITES="Sources/candor-swift/main.swift:3"
+# R2065: 3 -> 2. `dumpSwiftPackageJSON` (the `swift package dump-package` spawn) is gone.
+EXPECTED_SPAWN_SITES="Sources/candor-swift/main.swift:2"
 # Comment TAILS, not just comment lines: `case "Exec": … // path arg (Process() ctor` in Classifier.swift
 # is a documentation reference on a code line, and a leading-`//` filter counted it as a spawn site.
 actual_sites="$(grep -rn 'Process()' "$ROOT/Sources" 2>/dev/null \
