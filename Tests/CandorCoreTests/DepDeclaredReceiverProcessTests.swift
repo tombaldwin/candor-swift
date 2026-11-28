@@ -117,6 +117,7 @@ final class DepDeclaredReceiverProcessTests: XCTestCase {
 
         let off = try scanMid(["CANDOR_R1066_OFF": "1"]).by
         XCTAssertNil(off["midBoxParam"]?["invisible"], "kill switch restores the release reading")
-        XCTAssertTrue(inf(off, "midBoxParam").isEmpty, "kill switch restores the release reading")
+        // (no concrete effect; SOUNDNESS R2047's floor arm may disclose the unanswered own-leaf `go` as `Unknown`)
+        XCTAssertTrue(inf(off, "midBoxParam").filter { $0 != "Unknown" }.isEmpty, "kill switch restores the release reading")
     }
 }

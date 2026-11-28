@@ -20,8 +20,11 @@ final class IdentProbeSink: @unchecked Sendable {
     let lock = NSLock(); var seen = Set<String>()
     static let shared = IdentProbeSink()
 }
+/// SOUNDNESS R2047 — the floor arm RE-ASKS a receiver's type at every member site (`CallCollector.noteFloorSiteR2047`); that
+/// re-ask is not a use-site answer the census should count twice, so it runs with this thread's probe muted.
+let identProbeMuteKey = "candor.identProbeMute.R2047"
 func identProbe(_ line: @autoclosure () -> String) {
-    guard identProbeOn else { return }
+    guard identProbeOn, Thread.current.threadDictionary[identProbeMuteKey] == nil else { return }
     let l = line(); let s = IdentProbeSink.shared
     s.lock.lock(); defer { s.lock.unlock() }
     if s.seen.insert(l).inserted { FileHandle.standardError.write((l + "\n").data(using: .utf8)!) }

@@ -148,7 +148,8 @@ enum VO { struct PK { fileprivate typealias BK = QuietImpl; fileprivate var back
         let noL = try scan(root, env: ["CANDOR_R1513L_OFF": "1"])
         XCTAssertNil(ProcessHarness.inferred(noL, "NA.pParam"), "L off: \(noL["NA.pParam"] ?? [:])")
         let noR = try scan(root, env: ["CANDOR_R1513R_OFF": "1"])
-        XCTAssertNil(ProcessHarness.inferred(noR, "XA.XT.pExtRet"), "R off: \(noR["XA.XT.pExtRet"] ?? [:])")
+        // (no concrete effect: SOUNDNESS R2047's floor arm may disclose the unanswered member as `Unknown`)
+        XCTAssertNil(ProcessHarness.noConcreteEffect(noR, "XA.XT.pExtRet"), "R off: \(noR["XA.XT.pExtRet"] ?? [:])")
         let noI = try scan(root, env: ["CANDOR_R1513I_OFF": "1"])
         XCTAssertNil(ProcessHarness.noConcreteEffect(noI, "IA.CT.pInh"), "I off: \(noI["IA.CT.pInh"] ?? [:])")
     }

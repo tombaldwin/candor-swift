@@ -269,9 +269,9 @@ ODerived.s_oinh WRITES Fs+inc|Fs+inc
 ODerived.s_ainh WRITES -+U|-+U
 ODerived.s_qinh WRITES Fs+inc|Fs+inc
 ODerived.s_qinh_self WRITES Fs+inc|Fs+inc
-Msg.s_iuo WRITES -+U|-+U
-Msg.s_iuo_self WRITES ABSENT|ABSENT
-Msg.s_iuo_pure pure -+U|-+U
+Msg.s_iuo WRITES Fs+inc|Fs+inc # SOUNDNESS R2046: the `T!` field is typed by its declared `T` (was -+U, the C12 own-field hedge)
+Msg.s_iuo_self WRITES Fs+inc|Fs+inc # SOUNDNESS R2046 (was ABSENT: an executed silence)
+Msg.s_iuo_pure pure ABSENT|ABSENT # SOUNDNESS R2046 (was -+U, the untyped-receiver hedge over a pure body)
 Msg.s_b1 WRITES -+U|-+U ^l3 -+inv|Fs+inc
 Msg.s_b2 WRITES -+U|-+U
 Msg.s_b3 WRITES ABSENT|-+U l3 -+inv|Fs
