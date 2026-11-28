@@ -413,12 +413,6 @@ final class DeclCollector: SyntaxVisitor {
     // (same file, later; or a different file, any order) have contributed their `where` clauses to the
     // merged `typeGenericBounds`. Mirrors `staticFactoryFields`'s exact two-phase shape one level down.
     var unresolvedGenericFields: [(ty: String, field: String, param: String)] = []
-    /// SOUNDNESS R2037 / R2046 — a stored property spelled `T!` (implicitly unwrapped). `typeName` names nothing for the IUO node
-    /// (R534 kept the peel to parameters on purpose: typing a `UIImageView!` field turned four disclosed Kingfisher rows into
-    /// absences), so the field is recorded untyped and `self.f.m()` keeps the OUTER base's type: a local `m` of the enclosing type
-    /// answers it (`NBench.run` binding itself) or nothing does. Recorded here with the WRAPPED name; the Driver types the field
-    /// only when that name is a type or protocol THIS scan declares, so the platform population R534 measured is untouched.
-    var iuoFieldsR2046: [(ty: String, path: String, field: String, wrapped: String)] = []
     /// SOUNDNESS R2047 floor — `Type.name` of every STORED property this file declares, typed or not (`fields` records only typed ones).
     var storedNamesR2047: Set<String> = []
     /// SOUNDNESS R2045 — `Type.name` of every STATIC member: an implicit `.x` in a case pattern can only be one of these (or a case).
@@ -1772,10 +1766,6 @@ final class DeclCollector: SyntaxVisitor {
                         unresolvedGenericFields.append((ty, name, tn))
                     }
                     setFieldR1492(ty, tyPath, name, info)
-                    if info.name == nil, !info.isFunction, let iuo = desugaredType(ann.type).as(ImplicitlyUnwrappedOptionalTypeSyntax.self),
-                       let w = typeName(iuo.wrappedType).name {
-                        iuoFieldsR2046.append((ty, tyPath, name, w))   // SOUNDNESS R2037 / R2046
-                    }
                     if !CallCollector.r1498Off {   // SOUNDNESS R1498 — a tuple-typed stored property's slots
                         let te = tupleElements(ann.type).filter { typeGenericParamNames[ty]?.contains($0.value) != true }
                         if !te.isEmpty {

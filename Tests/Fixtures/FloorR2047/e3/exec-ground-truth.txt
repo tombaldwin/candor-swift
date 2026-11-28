@@ -1,0 +1,8 @@
+# Fable merge review round 2 (2026-11-28), executed: `swift build` in app/, then `Run <dir>`. Markers written:
+H.goB WRITES
+H.goBSelf WRITES
+H.goBn WRITES
+H.goBc WRITES
+H.goA pure
+H.goASelf pure
+H.goAc pure

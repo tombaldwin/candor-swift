@@ -8,7 +8,7 @@ import Foundation
 ///
 /// Each cell pins what THIS engine must read now:
 ///   * `.fs`   — a RESOLUTION: the write is charged, so `deny Fs <cell>` exits 1 (R2034/R2043 the subscript the labels select,
-///               R2037/R2046 the `T!` stored property typed by its declared `T`);
+///               the R2037/R2046 cells are `.queued`: that typing was withdrawn, see the cells);
 ///   * `.hedge` — a SITE HEDGE: `Unknown` whose reason names the member, so `deny Unknown <cell>` exits 1 and the row is no longer
 ///               a purity claim (the R2047 floor arm: a member site no edge answered whose leaf an effectful unit of the package bears);
 ///   * `.pure` — a PURE TWIN (unique member names): nothing may be charged or hedged;
@@ -16,7 +16,9 @@ import Foundation
 /// The `main044` column is the 0.44.0 reading, for the record; it is what the compiler-backed resolver (DESIGN.md §5) must
 /// also beat, so this is that migration's acceptance matrix too.
 final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
-    enum Want { case fs, hedge(String), pure, keep }
+    /// `.queued`: an executed write this lane does NOT close (R2037/R2046, the `T!` field typing withdrawn after two merge-review
+    /// rounds); pinned at 0.44.0's reading or a disclosure, so the queued lane's change shows up here as a cell to flip to `.fs`.
+    enum Want { case fs, hedge(String), pure, keep, queued }
     struct Cell { let fx: String; let qual: String; let want: Want; let main044: String }
 
     static let cells: [Cell] = [
@@ -71,9 +73,9 @@ final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
         Cell(fx: "fx2", qual: "v2Fulfill2", want: .hedge("dispatch:<untyped>.vfail"), main044: "ABSENT"),
         Cell(fx: "fx2", qual: "v2Fulfill3", want: .hedge("dispatch:<untyped>.vfail"), main044: "ABSENT"),
         Cell(fx: "fx", qual: "NMgr2.fulfill2", want: .pure, main044: "ABSENT"),
-        // R2037 — IUO existential stored property (resolution)
-        Cell(fx: "fx4", qual: "X4Parser.x4body", want: .fs, main044: "ABSENT"),
-        Cell(fx: "fx4", qual: "X4Parser4.x4body4", want: .fs, main044: "Unknown"),
+        // R2037 — IUO existential stored property. The typing is withdrawn (queued lane); the floor arm and R1896 disclose it.
+        Cell(fx: "fx4", qual: "X4Parser.x4body", want: .hedge("dispatch:<untyped>.x4recv"), main044: "ABSENT"),
+        Cell(fx: "fx4", qual: "X4Parser4.x4body4", want: .hedge("dispatch:<untyped>.x4recv"), main044: "Unknown"),
         Cell(fx: "fx4", qual: "X4ParserQ.x4bodyQ", want: .pure, main044: "ABSENT"),
         // R2038 — `var items = [T]()`
         Cell(fx: "fx3", qual: "A1.a1", want: .hedge("dispatch:<untyped>.w3"), main044: "ABSENT"),
@@ -105,10 +107,11 @@ final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
         Cell(fx: "nfx", qual: "nPatIf", want: .hedge("dispatch:<untyped>.nLoudStatic"), main044: "ABSENT"),
         Cell(fx: "nfx", qual: "nPatExplicit", want: .keep, main044: "Fs"),
         Cell(fx: "nfx", qual: "nPatQ", want: .pure, main044: "ABSENT"),
-        // R2046 — IUO concrete stored property binds the enclosing method (resolution)
-        Cell(fx: "nfx", qual: "NBench.run", want: .fs, main044: "ABSENT"),
-        Cell(fx: "nfx", qual: "NBench.bareRun", want: .fs, main044: "Unknown"),
-        Cell(fx: "nfx", qual: "NBench.topRun", want: .fs, main044: "ABSENT"),
+        // R2046 — IUO concrete stored property binds the enclosing method. QUEUED: the self-binding is a typed edge to a declared
+        // unit, which neither R1896 nor the floor arm treats as unanswered, so `run`/`topRun` stay as 0.44.0 read them (ABSENT).
+        Cell(fx: "nfx", qual: "NBench.run", want: .queued, main044: "ABSENT"),
+        Cell(fx: "nfx", qual: "NBench.bareRun", want: .hedge("dispatch:<untyped>.run"), main044: "Unknown"),
+        Cell(fx: "nfx", qual: "NBench.topRun", want: .queued, main044: "ABSENT"),
         Cell(fx: "nfx", qual: "NBench.optRun", want: .keep, main044: "Fs"),
         Cell(fx: "nfx", qual: "NBench.plainRun", want: .keep, main044: "Fs"),
         Cell(fx: "nfx", qual: "NBenchQ.run", want: .pure, main044: "ABSENT"),
@@ -155,6 +158,9 @@ final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
                     XCTAssertTrue(inf.contains("Unknown"), "must disclose: " + label)
                     XCTAssertTrue(why.contains(w), "reason must name the member (\(w)): " + label)
                 case .pure: XCTAssertTrue(inf.isEmpty, "pure twin must read pure: " + label)
+                case .queued:
+                    let read = inf.contains("Fs") ? "Fs" : inf.contains("Unknown") ? "Unknown" : "ABSENT"
+                    XCTAssertTrue(read == c.main044 || read == "Unknown", "queued cell must read as 0.44.0 or a disclosure: " + label)
                 }
             }
         }
@@ -171,9 +177,8 @@ final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
                 return try ProcessHarness.runRaw(bin, [Self.fixtures.appendingPathComponent(fx).path, "--out",
                                                        tmp.appendingPathComponent("g-\(UUID().uuidString)").path, "--policy", pol.path]).code
             }
-            XCTAssertEqual(try gate("nfx", "deny Fs NBench.run"), 1)
             XCTAssertEqual(try gate("nfx", "deny Fs nSubDirect"), 1)
-            XCTAssertEqual(try gate("fx4", "deny Fs X4Parser.x4body"), 1)
+            XCTAssertEqual(try gate("fx4", "deny Unknown X4Parser.x4body"), 1)
             XCTAssertEqual(try gate("fx3", "deny Fs e2"), 0)
             XCTAssertEqual(try gate("fx3", "deny Unknown e2"), 1)
             XCTAssertEqual(try gate("nfx", "deny Unknown nPatIf"), 1)
@@ -182,27 +187,9 @@ final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
         }
     }
 
-    /// R2046 is the one NON-ADDITIVE change (it replaces the guessed-owner edge and the R1896 own-field hedge), so it alone has a
-    /// kill switch, and with it set the IUO cells read 0.44.0's column again. (R2043 and the R2047 floor arm only add an edge or
-    /// an `Unknown`; their cells were calibrated against the 0.44.0 binary, whose readings are the `main044` column.)
-    func testR2046KillSwitchRestoresRelease() throws {
-        let bin = try ProcessHarness.binaryURL(for: Self.self)
-        try withTmp { tmp in
-            let iuo: Set<String> = ["X4Parser.x4body", "X4Parser4.x4body4", "NBench.run", "NBench.bareRun", "NBench.topRun", "NBenchQ.run", "X4ParserQ.x4bodyQ"]
-            var reports: [String: [String: [String: Any]]] = [:]
-            for fx in ["fx4", "nfx"] { reports[fx] = try scan(bin, fx, env: ["CANDOR_R2046_OFF": "1"], tmp: tmp) }
-            for c in Self.cells where iuo.contains(c.qual) {
-                let inf = Set((reports[c.fx]?[c.qual]?["inferred"] as? [String]) ?? [])
-                let read = inf.contains("Fs") ? "Fs" : inf.contains("Unknown") ? "Unknown" : "ABSENT"
-                // with the resolution off, R2037's existential delegate is still caught by the R2047 floor arm: disclosed, not silent
-                let want = c.qual == "X4Parser.x4body" ? "Unknown" : c.main044
-                XCTAssertEqual(read, want, "\(c.fx) \(c.qual) with CANDOR_R2046_OFF=1")
-            }
-        }
-    }
-
-    /// Fable merge review round 1, Block 1 — R2046 must not type a `T!` field to the SCAN's `T` when the field's module cannot see
-    /// it. `e1`: target B imports `DepKit` (whose `Kit.m` WRITES, `Kit2.m2` is pure) and not target A (whose `Kit.m` is pure and
+    /// Fable merge review rounds 1–2 — the ACCEPTANCE CELLS for the queued R2037/R2046 `T!` typing lane, pinned at 0.44.0's reading
+    /// (this lane withdrew that typing). A future typing must not type a `T!` field to the SCAN's `T` when the field's module cannot
+    /// see it. `e1`: target B imports `DepKit` (whose `Kit.m` WRITES, `Kit2.m2` is pure) and not target A (whose `Kit.m` is pure and
     /// `Kit2.m2` WRITES). `e1x`: the same two files in a layout with no `Sources/<Target>/` segment, where no module is known.
     /// Executed: `e1bare*`, `e2*` write; `e1rev*` are pure. Each cell must read as 0.44.0 or better on BOTH arms (standalone, and
     /// chained to `DepKit`'s own report): a write is never ABSENT where 0.44.0 disclosed it, and a pure body never charged `Fs`.
@@ -231,6 +218,26 @@ final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
                     }
                 }
             }
+        }
+    }
+
+    /// Fable merge review round 2 — `e3`: two targets of ONE package each declare `final class H` with an IUO field `k` (A's `Kit!`,
+    /// pure; B's `Kit2!`, which writes), neither importing the other. Executed: `goB`, `goBSelf`, `goBn`, `goBc` write; A's are pure.
+    /// A `fields[]` keyed by the owner's simple name published A's typing under B (`deny Unknown H.goBn` 1 -> 0). Pinned at 0.44.0.
+    func testIUOFieldsOfSameNamedOwnersInTwoModulesRound2() throws {
+        let bin = try ProcessHarness.binaryURL(for: Self.self)
+        try withTmp { tmp in
+            let rows = try scan(bin, "e3/app", tmp: tmp)
+            for q in ["H.goB", "H.goBn", "H.goBc"] {
+                let i = Set((rows[q]?["inferred"] as? [String]) ?? [])
+                XCTAssertTrue(i.contains("Unknown") || i.contains("Fs"), "e3 \(q) writes (executed) and 0.44.0 disclosed it — \(rows[q] ?? [:])")
+            }
+            for q in ["H.goA", "H.goASelf", "H.goAc"] {
+                XCTAssertFalse(((rows[q]?["inferred"] as? [String]) ?? []).contains("Fs"), "e3 \(q) is pure (executed) — \(rows[q] ?? [:])")
+            }
+            let pol = tmp.appendingPathComponent("p-e3"); try "deny Unknown H.goBn\n".write(to: pol, atomically: true, encoding: .utf8)
+            XCTAssertEqual(try ProcessHarness.runRaw(bin, [Self.fixtures.appendingPathComponent("e3/app").path, "--out",
+                                                         tmp.appendingPathComponent("g-e3").path, "--policy", pol.path]).code, 1)
         }
     }
 }
