@@ -12,8 +12,9 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 - ⚠ **SOUNDNESS R2031–R2039, R2043–R2046 (the floor lane): thirteen executed silences the index-store differential exposed are
   now charged or disclosed.** Three resolutions: a subscript access whose labels no own subscript admits edges the nearest
-  supertype subscript that does (R2034, R2043: `a["x"]` on a subclass declaring only `subscript(dynamicMember:)`); a `T!` stored
-  property whose `T` this scan declares is typed `T` (R2037, R2046: `self.delegate.m()` over `var delegate: P! = nil`, and
+  supertype subscript that does (R2034, R2043: `a["x"]` on a subclass declaring only `subscript(dynamicMember:)`); a `T!`
+  property (stored or computed) is typed `T` when the module of the file declaring it declares `T` (by full path or under an
+  enclosing type; with no known module, only when the scan declares the name once and the file imports no dependency) (R2037, R2046: `self.delegate.m()` over `var delegate: P! = nil`, and
   `self.h.run()` no longer binding the enclosing `run`; kill switch `CANDOR_R2046_OFF=1`, the one non-additive change). One
   site hedge: a member call, property read, key-path component or case-pattern implicit member that no edge of its unit
   answered, whose name an effectful unit of this package bears, reads `Unknown {dispatch:<untyped>.<m>}` (or `dispatch:<T>.<m>`

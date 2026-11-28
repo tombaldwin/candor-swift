@@ -1,0 +1,12 @@
+# e1/app/Sources/{A,B} copied into a layout with no `Sources/<Target>/` segment (an Xcode-style tree), so the engine knows no
+# module for either file. Same sources, same ground truth as e1 (executed there).
+H.e1bare WRITES
+H.e1self WRITES
+H.e1bareQ WRITES
+H.e1selfQ WRITES
+H.e1rev pure
+H.e1revSelf pure
+H.e2bare WRITES
+H.e2self WRITES
+H.e2bareQ WRITES
+H.e2selfQ WRITES
