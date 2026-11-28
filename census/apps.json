@@ -1,0 +1,850 @@
+{
+ "seed": 20261128,
+ "frame": "github search language:swift stars>=50 fork:false, enumerated",
+ "frame_size": 13977,
+ "examined": [
+  [
+   "heestand-xyz/PixelKit",
+   "spm-only"
+  ],
+  [
+   "compnerd/swift-com",
+   "spm-only"
+  ],
+  [
+   "ezhes/OSXMessageProxy",
+   "XCODE-APP"
+  ],
+  [
+   "KevinZhouRafael/DragDropiOS",
+   "XCODE-APP"
+  ],
+  [
+   "benwiggy/APPlayMIDI",
+   "XCODE-APP"
+  ],
+  [
+   "boierito/Crumb",
+   "XCODE-APP"
+  ],
+  [
+   "ReSwift/ReactiveReSwift",
+   "xcodeproj-no-app-target"
+  ],
+  [
+   "J3n5en/voicekey",
+   "generator-only"
+  ],
+  [
+   "candostdagdeviren/CDAlertView",
+   "XCODE-APP"
+  ],
+  [
+   "rundfunk47/stinsen",
+   "XCODE-APP"
+  ],
+  [
+   "DeveloperLx/LxGridView-swift",
+   "XCODE-APP"
+  ],
+  [
+   "leminlimez/Pocket-Poster",
+   "XCODE-APP"
+  ],
+  [
+   "efremidze/Shiny",
+   "XCODE-APP"
+  ],
+  [
+   "EnjoySR/ESRefreshControl",
+   "XCODE-APP"
+  ],
+  [
+   "pixyzehn/AirbnbViewController",
+   "XCODE-APP"
+  ],
+  [
+   "mustafaibrahim989/MIBadgeButton-Swift",
+   "XCODE-APP"
+  ],
+  [
+   "ainame/FrameKit",
+   "spm-only"
+  ],
+  [
+   "Kellytomi/expo-native-compact-tabs",
+   "no-project"
+  ],
+  [
+   "abuanwar072/Welcome-and-Sign-In-Page-SwiftUI",
+   "XCODE-APP"
+  ],
+  [
+   "iBlacksus/BSChart",
+   "XCODE-APP"
+  ],
+  [
+   "vladiH/flutter_vision",
+   "XCODE-APP"
+  ],
+  [
+   "JulianWindeck/liquid-glass",
+   "no-project"
+  ],
+  [
+   "svdo/swift-SecurityExtensions",
+   "XCODE-APP"
+  ],
+  [
+   "rosberry/SafeAreaExample",
+   "XCODE-APP"
+  ],
+  [
+   "alexejn/TypeYouCard",
+   "XCODE-APP"
+  ],
+  [
+   "FlipByBlink/HandsRuler",
+   "XCODE-APP"
+  ],
+  [
+   "isHYE/HYPlayerDemo",
+   "XCODE-APP"
+  ],
+  [
+   "BoltAI/OhOnePro",
+   "XCODE-APP"
+  ],
+  [
+   "heyode/HEPhotoPicker",
+   "XCODE-APP"
+  ],
+  [
+   "n26/bob",
+   "spm-only"
+  ],
+  [
+   "Liftric/DIKit",
+   "XCODE-APP"
+  ],
+  [
+   "appcoda/CoreMLDemo",
+   "XCODE-APP"
+  ],
+  [
+   "FradSer/30-days-of-swiftui",
+   "XCODE-APP"
+  ],
+  [
+   "lotz84/__.swift",
+   "XCODE-APP"
+  ],
+  [
+   "Aeastr/Chronicle",
+   "spm-only"
+  ],
+  [
+   "nghialv/Hakuba",
+   "XCODE-APP"
+  ],
+  [
+   "Snapchat/camera-kit-ios-sdk",
+   "XCODE-APP"
+  ],
+  [
+   "SuperSwiftMarkup/SuperSwiftMarkdownPrototype",
+   "XCODE-APP"
+  ],
+  [
+   "croath/UIImageView-BetterFace-Swift",
+   "XCODE-APP"
+  ],
+  [
+   "yusadogru/CardTabBar",
+   "XCODE-APP"
+  ],
+  [
+   "jesse231/Swiftwarden",
+   "XCODE-APP"
+  ],
+  [
+   "buh/Spiral",
+   "XCODE-APP"
+  ],
+  [
+   "uuttff8/Remmel",
+   "XCODE-APP"
+  ],
+  [
+   "eleev/swiftui-new-metal-shaders",
+   "XCODE-APP"
+  ],
+  [
+   "suguru/Cheetah",
+   "XCODE-APP"
+  ],
+  [
+   "04zhujunjie/ZJJForm",
+   "XCODE-APP"
+  ],
+  [
+   "JohnSundell/CollectionConcurrencyKit",
+   "spm-only"
+  ],
+  [
+   "jrothwell/VersionedCodable",
+   "spm-only"
+  ],
+  [
+   "sammyd/iOSConcurrency",
+   "no-project"
+  ],
+  [
+   "Pama-Lee/MacMiniMode",
+   "no-project"
+  ],
+  [
+   "icanzilb/PowerUpYourAnimations",
+   "XCODE-APP"
+  ],
+  [
+   "quran/quran-ios",
+   "size>400MB"
+  ],
+  [
+   "zonble/CurlDSL",
+   "spm-only"
+  ],
+  [
+   "EFPrefix/EFColorPicker",
+   "XCODE-APP"
+  ],
+  [
+   "steventroughtonsmith/CatalystSwiftUISidebar",
+   "XCODE-APP"
+  ],
+  [
+   "kwandrews7/MultiDirectionCollectionView",
+   "XCODE-APP"
+  ],
+  [
+   "elementary-swift/elementary-ui",
+   "spm-only"
+  ],
+  [
+   "AnaghSharma/Ambar-SwiftUI",
+   "XCODE-APP"
+  ],
+  [
+   "OrRon/ConfettiView",
+   "XCODE-APP"
+  ],
+  [
+   "daprice/iOS-Tactile-Slider",
+   "XCODE-APP"
+  ],
+  [
+   "Meniny/Fire",
+   "XCODE-APP"
+  ],
+  [
+   "consenlabs/token-core-ios",
+   "XCODE-APP"
+  ],
+  [
+   "NextLevel/NextLevelSessionExporter",
+   "XCODE-APP"
+  ],
+  [
+   "SwiftAndroid/swift-jni",
+   "no-project"
+  ],
+  [
+   "dgreenheck/scrollable-calendar-ios",
+   "XCODE-APP"
+  ],
+  [
+   "orchetect/MenuBarExtraAccess",
+   "XCODE-APP"
+  ],
+  [
+   "huri000/QuickLayout",
+   "XCODE-APP"
+  ]
+ ],
+ "sample": [
+  {
+   "repo": "ezhes/OSXMessageProxy",
+   "stars": 85,
+   "size_kb": 14880,
+   "archived": false,
+   "pushed": "2022-08-12T17:02:50Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "MessageProxy.xcodeproj/project.pbxproj",
+    "Pods/Pods.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "KevinZhouRafael/DragDropiOS",
+   "stars": 87,
+   "size_kb": 4260,
+   "archived": false,
+   "pushed": "2023-03-06T01:39:21Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "DragDropiOS.xcodeproj/project.pbxproj",
+    "Example/DragDropiOS-Example.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "benwiggy/APPlayMIDI",
+   "stars": 129,
+   "size_kb": 6252,
+   "archived": false,
+   "pushed": "2026-10-25T19:00:54Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "APPlayMIDI.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "boierito/Crumb",
+   "stars": 68,
+   "size_kb": 53382,
+   "archived": false,
+   "pushed": "2026-11-25T03:35:34Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "Crumb.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "candostdagdeviren/CDAlertView",
+   "stars": 1133,
+   "size_kb": 1357,
+   "archived": false,
+   "pushed": "2026-08-20T09:43:28Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "CDAlertView.xcodeproj/project.pbxproj",
+    "Example/CDAlertViewExample.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "rundfunk47/stinsen",
+   "stars": 952,
+   "size_kb": 1881,
+   "archived": false,
+   "pushed": "2026-03-28T07:04:00Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Examples/App/App.xcodeproj/project.pbxproj",
+    "Examples/MVVM/MVVM.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "DeveloperLx/LxGridView-swift",
+   "stars": 163,
+   "size_kb": 10023,
+   "archived": false,
+   "pushed": "2015-08-02T02:16:46Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "LxGridViewDemo/LxGridViewDemo.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "leminlimez/Pocket-Poster",
+   "stars": 519,
+   "size_kb": 14494,
+   "archived": false,
+   "pushed": "2026-02-14T20:26:25Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "Pocket Poster.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "efremidze/Shiny",
+   "stars": 847,
+   "size_kb": 1316,
+   "archived": false,
+   "pushed": "2025-07-09T18:00:13Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Shiny.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "EnjoySR/ESRefreshControl",
+   "stars": 134,
+   "size_kb": 879,
+   "archived": false,
+   "pushed": "2016-08-08T05:22:26Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "ESRefreshDemo/ESRefreshDemo.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "pixyzehn/AirbnbViewController",
+   "stars": 69,
+   "size_kb": 1021,
+   "archived": true,
+   "pushed": "2017-11-04T10:53:01Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "AirbnbViewController-Sample/AirbnbViewController-Sample.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "mustafaibrahim989/MIBadgeButton-Swift",
+   "stars": 334,
+   "size_kb": 573,
+   "archived": false,
+   "pushed": "2020-11-30T03:09:16Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "MIBadgeButton.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "abuanwar072/Welcome-and-Sign-In-Page-SwiftUI",
+   "stars": 73,
+   "size_kb": 278,
+   "archived": false,
+   "pushed": "2021-04-24T09:58:12Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "login.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "iBlacksus/BSChart",
+   "stars": 186,
+   "size_kb": 8494,
+   "archived": false,
+   "pushed": "2019-08-03T07:40:26Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Demo/BSChart.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "vladiH/flutter_vision",
+   "stars": 90,
+   "size_kb": 100794,
+   "archived": false,
+   "pushed": "2026-10-25T04:02:41Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "example/ios/Runner.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "svdo/swift-SecurityExtensions",
+   "stars": 52,
+   "size_kb": 496,
+   "archived": true,
+   "pushed": "2021-06-08T19:15:56Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "SecurityExtensions.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "rosberry/SafeAreaExample",
+   "stars": 67,
+   "size_kb": 27,
+   "archived": false,
+   "pushed": "2018-05-29T11:00:32Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "SafeAreaExample.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "alexejn/TypeYouCard",
+   "stars": 444,
+   "size_kb": 508,
+   "archived": false,
+   "pushed": "2020-01-16T14:22:42Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "TypeYourCard.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "FlipByBlink/HandsRuler",
+   "stars": 119,
+   "size_kb": 4927,
+   "archived": false,
+   "pushed": "2025-05-24T12:58:44Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "HandsRuler.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "isHYE/HYPlayerDemo",
+   "stars": 58,
+   "size_kb": 18573,
+   "archived": false,
+   "pushed": "2022-02-15T02:29:54Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "HYPlayerDemo.xcodeproj/project.pbxproj",
+    "Pods/Pods.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "BoltAI/OhOnePro",
+   "stars": 108,
+   "size_kb": 74,
+   "archived": false,
+   "pushed": "2025-04-22T07:17:42Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "Oh One Pro.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "heyode/HEPhotoPicker",
+   "stars": 164,
+   "size_kb": 10846,
+   "archived": false,
+   "pushed": "2020-04-09T01:55:44Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Example/HEPhotoPicker.xcodeproj/project.pbxproj",
+    "Example/Pods/Pods.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "Liftric/DIKit",
+   "stars": 102,
+   "size_kb": 254,
+   "archived": false,
+   "pushed": "2023-11-17T10:28:44Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "DIKit/DIKit.xcodeproj/project.pbxproj",
+    "DIKitExample/DIKitExample.xcodeproj/project.pbxproj",
+    "DIKitExample/DIKitExampleBackend/DIKitExampleBackend.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "appcoda/CoreMLDemo",
+   "stars": 99,
+   "size_kb": 85968,
+   "archived": false,
+   "pushed": "2020-02-22T08:31:25Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "CoreMLDemo.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "FradSer/30-days-of-swiftui",
+   "stars": 751,
+   "size_kb": 36093,
+   "archived": false,
+   "pushed": "2025-07-15T12:16:57Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "p1-c01-\ud83d\udd70-plus-one-second/PlusOneSecond.xcodeproj/project.pbxproj",
+    "p1-c02-\ud83d\udd1b-dark-mode-test/DarkModeTest.xcodeproj/project.pbxproj",
+    "p1-c03-\ud83c\udf08-color-mixer/ColorMixer.xcodeproj/project.pbxproj",
+    "p1-c04-\ud83d\udd20-typeface-comparison/TypefaceComparison.xcodeproj/project.pbxproj",
+    "p1-c05-\ud83d\udc31-cat-scene/CatScene.xcodeproj/project.pbxproj",
+    "p1-c06-\ud83d\udde3-text-field-animation/TextFieldAnimation.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "lotz84/__.swift",
+   "stars": 84,
+   "size_kb": 165,
+   "archived": false,
+   "pushed": "2017-05-31T15:14:00Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "__.swift.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "nghialv/Hakuba",
+   "stars": 469,
+   "size_kb": 242,
+   "archived": false,
+   "pushed": "2018-10-04T02:56:28Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Example/Example.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "Snapchat/camera-kit-ios-sdk",
+   "stars": 76,
+   "size_kb": 486,
+   "archived": false,
+   "pushed": "2026-10-30T15:40:33Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "Samples/CameraKitAlternateCarouselSample/CameraKitAlternateCarouselSample.xcodeproj/project.pbxproj",
+    "Samples/CameraKitBasicSample/CameraKitBasicSample.xcodeproj/project.pbxproj",
+    "Samples/CameraKitSample/CameraKitSample.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "SuperSwiftMarkup/SuperSwiftMarkdownPrototype",
+   "stars": 89,
+   "size_kb": 25349,
+   "archived": false,
+   "pushed": "2025-02-02T00:32:16Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "MarkdownPreview/MarkdownPreview.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "croath/UIImageView-BetterFace-Swift",
+   "stars": 460,
+   "size_kb": 1593,
+   "archived": false,
+   "pushed": "2017-04-17T23:30:25Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "bfswift/bfswift.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "yusadogru/CardTabBar",
+   "stars": 245,
+   "size_kb": 209,
+   "archived": false,
+   "pushed": "2023-07-20T13:05:28Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "CardTabbar.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "jesse231/Swiftwarden",
+   "stars": 90,
+   "size_kb": 9078,
+   "archived": false,
+   "pushed": "2025-02-27T20:26:40Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "Swiftwarden.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "buh/Spiral",
+   "stars": 84,
+   "size_kb": 590,
+   "archived": false,
+   "pushed": "2026-07-27T09:26:00Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "SpiralDemo/SpiralDemo.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "uuttff8/Remmel",
+   "stars": 100,
+   "size_kb": 25845,
+   "archived": true,
+   "pushed": "2023-07-02T10:59:13Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Remmel.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "eleev/swiftui-new-metal-shaders",
+   "stars": 779,
+   "size_kb": 258315,
+   "archived": false,
+   "pushed": "2024-05-23T07:17:42Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "SUIMetal.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "suguru/Cheetah",
+   "stars": 585,
+   "size_kb": 217,
+   "archived": false,
+   "pushed": "2018-10-03T13:28:32Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Cheetah.xcodeproj/project.pbxproj",
+    "CheetahExample/CheetahExample.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "04zhujunjie/ZJJForm",
+   "stars": 307,
+   "size_kb": 3705,
+   "archived": false,
+   "pushed": "2021-05-17T08:26:40Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "ZJJForm.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "icanzilb/PowerUpYourAnimations",
+   "stars": 118,
+   "size_kb": 2047,
+   "archived": false,
+   "pushed": "2015-11-09T13:15:15Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "PowerUpYourAnimations.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "EFPrefix/EFColorPicker",
+   "stars": 233,
+   "size_kb": 3901,
+   "archived": true,
+   "pushed": "2023-07-23T13:51:13Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Example/EFColorPicker.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "steventroughtonsmith/CatalystSwiftUISidebar",
+   "stars": 76,
+   "size_kb": 26,
+   "archived": false,
+   "pushed": "2021-06-05T13:31:56Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "CatalystSwiftUISidebar.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "kwandrews7/MultiDirectionCollectionView",
+   "stars": 62,
+   "size_kb": 193,
+   "archived": false,
+   "pushed": "2017-05-04T13:54:20Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "MultiDirectionCollectionView.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "AnaghSharma/Ambar-SwiftUI",
+   "stars": 265,
+   "size_kb": 178,
+   "archived": false,
+   "pushed": "2021-01-02T17:35:31Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Ambar.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "OrRon/ConfettiView",
+   "stars": 235,
+   "size_kb": 53,
+   "archived": false,
+   "pushed": "2019-02-09T08:06:57Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Example/ConfettiExample.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "daprice/iOS-Tactile-Slider",
+   "stars": 288,
+   "size_kb": 4521,
+   "archived": false,
+   "pushed": "2023-07-27T09:38:34Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "Example/Pods/Pods.xcodeproj/project.pbxproj",
+    "Example/TactileSlider.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "Meniny/Fire",
+   "stars": 239,
+   "size_kb": 1287,
+   "archived": true,
+   "pushed": "2019-04-06T08:22:56Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Sample/Fire-Demo.xcodeproj/project.pbxproj",
+    "Sample/Pods/Pods.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "consenlabs/token-core-ios",
+   "stars": 879,
+   "size_kb": 18304,
+   "archived": true,
+   "pushed": "2024-04-16T06:06:32Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Example/Pods/Pods.xcodeproj/project.pbxproj",
+    "Example/TokenCore.xcodeproj/project.pbxproj",
+    "TokenCore.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "NextLevel/NextLevelSessionExporter",
+   "stars": 279,
+   "size_kb": 455,
+   "archived": false,
+   "pushed": "2026-08-07T18:44:11Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "NextLevelSessionExporter.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "dgreenheck/scrollable-calendar-ios",
+   "stars": 67,
+   "size_kb": 4222,
+   "archived": false,
+   "pushed": "2020-04-17T16:21:56Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "ScrollableCalendarDemo/ScrollableCalendarDemo.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "orchetect/MenuBarExtraAccess",
+   "stars": 227,
+   "size_kb": 148,
+   "archived": false,
+   "pushed": "2026-08-05T20:45:24Z",
+   "branch": "main",
+   "xcodeprojs": [
+    "Examples/Menu-Based MenuBarExtra Demo/Demo.xcodeproj/project.pbxproj",
+    "Examples/Multiple MenuBarExtra Demo/Demo.xcodeproj/project.pbxproj",
+    "Examples/Window-Based MenuBarExtra Demo/Demo.xcodeproj/project.pbxproj"
+   ]
+  },
+  {
+   "repo": "huri000/QuickLayout",
+   "stars": 254,
+   "size_kb": 15575,
+   "archived": false,
+   "pushed": "2021-10-17T11:57:14Z",
+   "branch": "master",
+   "xcodeprojs": [
+    "Example/Pods/Pods.xcodeproj/project.pbxproj",
+    "Example/QuickLayout.xcodeproj/project.pbxproj"
+   ]
+  }
+ ]
+}

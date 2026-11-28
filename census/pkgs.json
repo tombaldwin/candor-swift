@@ -1,0 +1,617 @@
+{
+ "seed": 20261128,
+ "frame": "SwiftPackageIndex/PackageList packages.json",
+ "frame_size": 12626,
+ "examined": [
+  [
+   "brightdigit/SyndiKit",
+   "ACCEPT"
+  ],
+  [
+   "NSHipster/SwiftSyntaxHighlighter",
+   "ACCEPT"
+  ],
+  [
+   "UnGast/SkiaKit",
+   "ACCEPT"
+  ],
+  [
+   "0xLeif/FlatMany",
+   "ACCEPT"
+  ],
+  [
+   "sodiray/swifty-nats",
+   "ACCEPT"
+  ],
+  [
+   "mappls-api/mappls-direction-ui-ios-distribution",
+   "ACCEPT"
+  ],
+  [
+   "xcode-actions/clt-logger",
+   "ACCEPT"
+  ],
+  [
+   "mapbox/mapbox-maps-ios",
+   "ACCEPT"
+  ],
+  [
+   "henrydavl/ApiLogKit",
+   "ACCEPT"
+  ],
+  [
+   "iamjono/SwiftMoment",
+   "fork"
+  ],
+  [
+   "pauljeannot/SwiftyBash",
+   "ACCEPT"
+  ],
+  [
+   "Nike-Inc/Willow",
+   "ACCEPT"
+  ],
+  [
+   "ajevans99/swift-asyncapi",
+   "ACCEPT"
+  ],
+  [
+   "Zollerboy1/SwiftLex",
+   "ACCEPT"
+  ],
+  [
+   "PitchLabsAsh/vapor-firestore",
+   "ACCEPT"
+  ],
+  [
+   "davedelong/extendedswift",
+   "ACCEPT"
+  ],
+  [
+   "xiiagency/SwiftUIScroll",
+   "ACCEPT"
+  ],
+  [
+   "CombineHarvesters/CombineTesting",
+   "ACCEPT"
+  ],
+  [
+   "IBM-Swift/alert-notification-sdk",
+   "ACCEPT"
+  ],
+  [
+   "southkin/KoreaInvestSwift",
+   "ACCEPT"
+  ],
+  [
+   "valeriomazzeo/docker-client-swift",
+   "ACCEPT"
+  ],
+  [
+   "dagronf/QRCode",
+   "ACCEPT"
+  ],
+  [
+   "wendylabsinc/gstreamer-swift",
+   "ACCEPT"
+  ],
+  [
+   "bastie/JavApi4Swift",
+   "ACCEPT"
+  ],
+  [
+   "flipside5/SoS",
+   "ACCEPT"
+  ],
+  [
+   "kaVish2214/input-mask-ios",
+   "fork"
+  ],
+  [
+   "tadija/AECli",
+   "ACCEPT"
+  ],
+  [
+   "viames/ComposerGlassEngine",
+   "ACCEPT"
+  ],
+  [
+   "dscyrescotti/ShuffleIt",
+   "ACCEPT"
+  ],
+  [
+   "angu-software/NetworkSpyKit",
+   "ACCEPT"
+  ],
+  [
+   "shareup/async-extensions",
+   "ACCEPT"
+  ],
+  [
+   "William-Weng/WWMachineLearning_ImageColorizer",
+   "ACCEPT"
+  ],
+  [
+   "handasa-io/Revolve",
+   "ACCEPT"
+  ],
+  [
+   "ulrikdamm/Sqlable",
+   "ACCEPT"
+  ],
+  [
+   "laconicman/YooMoneyAPIClient",
+   "ACCEPT"
+  ],
+  [
+   "chaseacton/SimpleTipJar",
+   "ACCEPT"
+  ],
+  [
+   "hummingbird-community/hummingbird-wallet",
+   "ACCEPT"
+  ],
+  [
+   "alephao/swift-http-types-htmx",
+   "ACCEPT"
+  ],
+  [
+   "CuriositySoftware/swift-fatal-test-value",
+   "ACCEPT"
+  ],
+  [
+   "eafer/libzbitmap",
+   "ACCEPT"
+  ],
+  [
+   "SwiftyBeaver/SwiftyBeaver-Vapor",
+   "ACCEPT"
+  ],
+  [
+   "steipete/TauTUI",
+   "ACCEPT"
+  ],
+  [
+   "novi/mysql-swift",
+   "ACCEPT"
+  ],
+  [
+   "linhay/Stem",
+   "ACCEPT"
+  ],
+  [
+   "The-Wand/Location",
+   "ACCEPT"
+  ],
+  [
+   "onmyway133/AppStoreConnect",
+   "ACCEPT"
+  ],
+  [
+   "DenTelezhkin/DTCollectionViewManager",
+   "ACCEPT"
+  ],
+  [
+   "Tinder/CollectionBuilders",
+   "ACCEPT"
+  ],
+  [
+   "0xLeif/AppDependency",
+   "ACCEPT"
+  ],
+  [
+   "richardpiazza/SwiftSVG",
+   "ACCEPT"
+  ],
+  [
+   "xibbon/MiniTUI",
+   "ACCEPT"
+  ],
+  [
+   "CreateAPI/URLQueryEncoder",
+   "ACCEPT"
+  ]
+ ],
+ "sample": [
+  {
+   "repo": "brightdigit/SyndiKit",
+   "stars": 71,
+   "size_kb": 7408,
+   "archived": false,
+   "pushed": "2026-10-21T21:57:32Z",
+   "branch": "main"
+  },
+  {
+   "repo": "NSHipster/SwiftSyntaxHighlighter",
+   "stars": 277,
+   "size_kb": 123,
+   "archived": true,
+   "pushed": "2021-05-13T16:05:54Z",
+   "branch": "main"
+  },
+  {
+   "repo": "UnGast/SkiaKit",
+   "stars": 19,
+   "size_kb": 10485,
+   "archived": false,
+   "pushed": "2022-01-30T19:53:51Z",
+   "branch": "main"
+  },
+  {
+   "repo": "0xLeif/FlatMany",
+   "stars": 4,
+   "size_kb": 6,
+   "archived": false,
+   "pushed": "2021-05-13T20:49:02Z",
+   "branch": "main"
+  },
+  {
+   "repo": "sodiray/swifty-nats",
+   "stars": 7,
+   "size_kb": 149,
+   "archived": false,
+   "pushed": "2021-09-01T15:19:00Z",
+   "branch": "master"
+  },
+  {
+   "repo": "mappls-api/mappls-direction-ui-ios-distribution",
+   "stars": 0,
+   "size_kb": 8,
+   "archived": false,
+   "pushed": "2025-06-09T10:37:21Z",
+   "branch": "main"
+  },
+  {
+   "repo": "xcode-actions/clt-logger",
+   "stars": 7,
+   "size_kb": 4154,
+   "archived": false,
+   "pushed": "2025-09-24T21:42:41Z",
+   "branch": "develop"
+  },
+  {
+   "repo": "mapbox/mapbox-maps-ios",
+   "stars": 601,
+   "size_kb": 259613,
+   "archived": false,
+   "pushed": "2026-11-27T10:14:36Z",
+   "branch": "main"
+  },
+  {
+   "repo": "henrydavl/ApiLogKit",
+   "stars": 2,
+   "size_kb": 188,
+   "archived": false,
+   "pushed": "2026-10-27T10:19:00Z",
+   "branch": "main"
+  },
+  {
+   "repo": "pauljeannot/SwiftyBash",
+   "stars": 21,
+   "size_kb": 43,
+   "archived": false,
+   "pushed": "2018-03-31T17:34:13Z",
+   "branch": "master"
+  },
+  {
+   "repo": "Nike-Inc/Willow",
+   "stars": 1372,
+   "size_kb": 533,
+   "archived": false,
+   "pushed": "2025-02-10T17:25:18Z",
+   "branch": "main"
+  },
+  {
+   "repo": "ajevans99/swift-asyncapi",
+   "stars": 1,
+   "size_kb": 107,
+   "archived": false,
+   "pushed": "2026-05-12T17:41:51Z",
+   "branch": "main"
+  },
+  {
+   "repo": "Zollerboy1/SwiftLex",
+   "stars": 1,
+   "size_kb": 12,
+   "archived": false,
+   "pushed": "2022-11-01T12:20:53Z",
+   "branch": "main"
+  },
+  {
+   "repo": "PitchLabsAsh/vapor-firestore",
+   "stars": 3,
+   "size_kb": 26,
+   "archived": false,
+   "pushed": "2019-04-07T21:38:18Z",
+   "branch": "master"
+  },
+  {
+   "repo": "davedelong/extendedswift",
+   "stars": 179,
+   "size_kb": 480,
+   "archived": false,
+   "pushed": "2026-11-16T03:40:51Z",
+   "branch": "main"
+  },
+  {
+   "repo": "xiiagency/SwiftUIScroll",
+   "stars": 3,
+   "size_kb": 13,
+   "archived": false,
+   "pushed": "2024-02-29T01:17:35Z",
+   "branch": "main"
+  },
+  {
+   "repo": "CombineHarvesters/CombineTesting",
+   "stars": 4,
+   "size_kb": 6,
+   "archived": false,
+   "pushed": "2019-09-30T21:55:35Z",
+   "branch": "master"
+  },
+  {
+   "repo": "IBM-Swift/alert-notification-sdk",
+   "stars": 3,
+   "size_kb": 124,
+   "archived": false,
+   "pushed": "2020-08-21T22:27:36Z",
+   "branch": "master"
+  },
+  {
+   "repo": "southkin/KoreaInvestSwift",
+   "stars": 8,
+   "size_kb": 918,
+   "archived": false,
+   "pushed": "2025-09-01T06:35:55Z",
+   "branch": "main"
+  },
+  {
+   "repo": "valeriomazzeo/docker-client-swift",
+   "stars": 24,
+   "size_kb": 7,
+   "archived": true,
+   "pushed": "2018-04-23T07:39:35Z",
+   "branch": "master"
+  },
+  {
+   "repo": "dagronf/QRCode",
+   "stars": 725,
+   "size_kb": 25026,
+   "archived": false,
+   "pushed": "2026-10-30T03:53:49Z",
+   "branch": "main"
+  },
+  {
+   "repo": "wendylabsinc/gstreamer-swift",
+   "stars": 7,
+   "size_kb": 208,
+   "archived": false,
+   "pushed": "2026-07-24T21:16:32Z",
+   "branch": "main"
+  },
+  {
+   "repo": "bastie/JavApi4Swift",
+   "stars": 3,
+   "size_kb": 61502,
+   "archived": false,
+   "pushed": "2026-09-15T16:03:29Z",
+   "branch": "main"
+  },
+  {
+   "repo": "flipside5/SoS",
+   "stars": 3,
+   "size_kb": 25,
+   "archived": false,
+   "pushed": "2017-11-04T16:51:59Z",
+   "branch": "master"
+  },
+  {
+   "repo": "tadija/AECli",
+   "stars": 3,
+   "size_kb": 4,
+   "archived": false,
+   "pushed": "2020-05-16T12:00:23Z",
+   "branch": "master"
+  },
+  {
+   "repo": "viames/ComposerGlassEngine",
+   "stars": 1,
+   "size_kb": 539,
+   "archived": false,
+   "pushed": "2026-11-27T20:33:17Z",
+   "branch": "main"
+  },
+  {
+   "repo": "dscyrescotti/ShuffleIt",
+   "stars": 212,
+   "size_kb": 114384,
+   "archived": false,
+   "pushed": "2023-10-12T12:29:06Z",
+   "branch": "main"
+  },
+  {
+   "repo": "angu-software/NetworkSpyKit",
+   "stars": 7,
+   "size_kb": 122,
+   "archived": false,
+   "pushed": "2026-11-13T17:48:58Z",
+   "branch": "main"
+  },
+  {
+   "repo": "shareup/async-extensions",
+   "stars": 7,
+   "size_kb": 76,
+   "archived": false,
+   "pushed": "2025-03-09T18:11:44Z",
+   "branch": "main"
+  },
+  {
+   "repo": "William-Weng/WWMachineLearning_ImageColorizer",
+   "stars": 1,
+   "size_kb": 1074,
+   "archived": false,
+   "pushed": "2025-11-18T05:59:17Z",
+   "branch": "main"
+  },
+  {
+   "repo": "handasa-io/Revolve",
+   "stars": 5,
+   "size_kb": 36,
+   "archived": false,
+   "pushed": "2023-10-30T04:07:36Z",
+   "branch": "main"
+  },
+  {
+   "repo": "ulrikdamm/Sqlable",
+   "stars": 83,
+   "size_kb": 224,
+   "archived": false,
+   "pushed": "2022-03-31T22:44:34Z",
+   "branch": "master"
+  },
+  {
+   "repo": "laconicman/YooMoneyAPIClient",
+   "stars": 0,
+   "size_kb": 370,
+   "archived": false,
+   "pushed": "2026-09-05T20:12:46Z",
+   "branch": "main"
+  },
+  {
+   "repo": "chaseacton/SimpleTipJar",
+   "stars": 0,
+   "size_kb": 45,
+   "archived": false,
+   "pushed": "2021-10-20T22:54:38Z",
+   "branch": "main"
+  },
+  {
+   "repo": "hummingbird-community/hummingbird-wallet",
+   "stars": 7,
+   "size_kb": 253,
+   "archived": false,
+   "pushed": "2026-06-25T16:17:25Z",
+   "branch": "main"
+  },
+  {
+   "repo": "alephao/swift-http-types-htmx",
+   "stars": 18,
+   "size_kb": 416,
+   "archived": false,
+   "pushed": "2024-09-18T23:03:59Z",
+   "branch": "main"
+  },
+  {
+   "repo": "CuriositySoftware/swift-fatal-test-value",
+   "stars": 4,
+   "size_kb": 39,
+   "archived": false,
+   "pushed": "2023-12-04T07:53:06Z",
+   "branch": "main"
+  },
+  {
+   "repo": "eafer/libzbitmap",
+   "stars": 62,
+   "size_kb": 25108,
+   "archived": false,
+   "pushed": "2026-11-17T15:56:11Z",
+   "branch": "master"
+  },
+  {
+   "repo": "SwiftyBeaver/SwiftyBeaver-Vapor",
+   "stars": 98,
+   "size_kb": 37,
+   "archived": false,
+   "pushed": "2022-06-17T08:32:00Z",
+   "branch": "master"
+  },
+  {
+   "repo": "steipete/TauTUI",
+   "stars": 160,
+   "size_kb": 1017,
+   "archived": false,
+   "pushed": "2026-11-16T07:05:39Z",
+   "branch": "main"
+  },
+  {
+   "repo": "novi/mysql-swift",
+   "stars": 165,
+   "size_kb": 701,
+   "archived": false,
+   "pushed": "2026-10-29T09:53:50Z",
+   "branch": "master"
+  },
+  {
+   "repo": "linhay/Stem",
+   "stars": 1,
+   "size_kb": 83365,
+   "archived": false,
+   "pushed": "2024-12-16T09:45:54Z",
+   "branch": "master"
+  },
+  {
+   "repo": "The-Wand/Location",
+   "stars": 1,
+   "size_kb": 6676,
+   "archived": false,
+   "pushed": "2026-11-15T10:22:25Z",
+   "branch": "main"
+  },
+  {
+   "repo": "onmyway133/AppStoreConnect",
+   "stars": 45,
+   "size_kb": 218,
+   "archived": false,
+   "pushed": "2022-02-16T14:58:22Z",
+   "branch": "main"
+  },
+  {
+   "repo": "DenTelezhkin/DTCollectionViewManager",
+   "stars": 308,
+   "size_kb": 3978,
+   "archived": false,
+   "pushed": "2022-10-06T12:54:15Z",
+   "branch": "main"
+  },
+  {
+   "repo": "Tinder/CollectionBuilders",
+   "stars": 3,
+   "size_kb": 51,
+   "archived": false,
+   "pushed": "2026-03-12T21:55:10Z",
+   "branch": "main"
+  },
+  {
+   "repo": "0xLeif/AppDependency",
+   "stars": 5,
+   "size_kb": 54,
+   "archived": false,
+   "pushed": "2024-03-10T17:30:57Z",
+   "branch": "main"
+  },
+  {
+   "repo": "richardpiazza/SwiftSVG",
+   "stars": 10,
+   "size_kb": 118,
+   "archived": false,
+   "pushed": "2026-02-18T20:28:43Z",
+   "branch": "main"
+  },
+  {
+   "repo": "xibbon/MiniTUI",
+   "stars": 5,
+   "size_kb": 652,
+   "archived": false,
+   "pushed": "2026-11-22T17:57:22Z",
+   "branch": "main"
+  },
+  {
+   "repo": "CreateAPI/URLQueryEncoder",
+   "stars": 47,
+   "size_kb": 20,
+   "archived": false,
+   "pushed": "2023-02-10T18:56:16Z",
+   "branch": "main"
+  }
+ ]
+}
