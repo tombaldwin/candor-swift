@@ -52,6 +52,8 @@ struct FnInfo {
     /// SOUNDNESS R1526 — a SUBSCRIPT's parameter types as written (`Index`, `Range<Index>`), so the collection witness
     /// set can tell `subscript(position: Index)` from `subscript(column: String)`. nil for every other unit.
     var subscriptParamsR1526: [String]? = nil
+    /// SOUNDNESS R2034 / R2043 — a SUBSCRIPT's argument labels (nil = unlabelled) and whether each parameter has a default.
+    var subscriptLabelsR2043: [(label: String?, hasDefault: Bool)]? = nil
     var paramSig: [(type: String?, hasDefault: Bool, variadic: Bool)] = []  // ordered param signature for
                                       // PARAM-TYPE overload resolution: distinguishes same-name overloads
                                       // (`compare(_:Date)` vs `compare(_:DateComparisonType)`), including the
@@ -411,6 +413,16 @@ final class DeclCollector: SyntaxVisitor {
     // (same file, later; or a different file, any order) have contributed their `where` clauses to the
     // merged `typeGenericBounds`. Mirrors `staticFactoryFields`'s exact two-phase shape one level down.
     var unresolvedGenericFields: [(ty: String, field: String, param: String)] = []
+    /// SOUNDNESS R2037 / R2046 — a stored property spelled `T!` (implicitly unwrapped). `typeName` names nothing for the IUO node
+    /// (R534 kept the peel to parameters on purpose: typing a `UIImageView!` field turned four disclosed Kingfisher rows into
+    /// absences), so the field is recorded untyped and `self.f.m()` keeps the OUTER base's type: a local `m` of the enclosing type
+    /// answers it (`NBench.run` binding itself) or nothing does. Recorded here with the WRAPPED name; the Driver types the field
+    /// only when that name is a type or protocol THIS scan declares, so the platform population R534 measured is untouched.
+    var iuoFieldsR2046: [(ty: String, path: String, field: String, wrapped: String)] = []
+    /// SOUNDNESS R2047 floor — `Type.name` of every STORED property this file declares, typed or not (`fields` records only typed ones).
+    var storedNamesR2047: Set<String> = []
+    /// SOUNDNESS R2045 — `Type.name` of every STATIC member: an implicit `.x` in a case pattern can only be one of these (or a case).
+    var staticMembersR2045: Set<String> = []
     /// SOUNDNESS R1896 — an unannotated stored property initialised by a path-qualified constructor spelling, undecided until the merge.
     var ctorPathFieldsR1896: [(ty: String, path: String, field: String, spelled: String, file: String)] = []
     /// SOUNDNESS R1044 residual — THE INSTANTIATION OF A LOCAL GENERIC TYPE (see `LocalGenericFacts`). Per file;
@@ -1580,6 +1592,8 @@ final class DeclCollector: SyntaxVisitor {
                         }
                     }
                 }
+                if binding.accessorBlock == nil { storedNamesR2047.insert("\(ty).\(name)"); storedNamesR2047.insert("\(tyPath).\(name)") }   // R2047
+                if isStatic { staticMembersR2045.insert("\(ty).\(name)"); staticMembersR2045.insert("\(tyPath).\(name)") }   // R2045
                 if node.modifiers.contains(where: { $0.name.text == "lazy" }), let init0 = binding.initializer {
                     accessorBodies.append((Syntax(init0.value), nil)) // lazy init runs at first ACCESS
                 }
@@ -1758,6 +1772,10 @@ final class DeclCollector: SyntaxVisitor {
                         unresolvedGenericFields.append((ty, name, tn))
                     }
                     setFieldR1492(ty, tyPath, name, info)
+                    if info.name == nil, !info.isFunction, let iuo = desugaredType(ann.type).as(ImplicitlyUnwrappedOptionalTypeSyntax.self),
+                       let w = typeName(iuo.wrappedType).name {
+                        iuoFieldsR2046.append((ty, tyPath, name, w))   // SOUNDNESS R2037 / R2046
+                    }
                     if !CallCollector.r1498Off {   // SOUNDNESS R1498 — a tuple-typed stored property's slots
                         let te = tupleElements(ann.type).filter { typeGenericParamNames[ty]?.contains($0.value) != true }
                         if !te.isEmpty {
@@ -2575,6 +2593,9 @@ final class DeclCollector: SyntaxVisitor {
 
     override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
         if node.modifiers.contains(where: { $0.name.text == "mutating" }) { mutatingMethodNames.insert(node.name.text) }
+        if node.modifiers.contains(where: { $0.name.text == "static" || $0.name.text == "class" }), let ty = typeStack.last {   // R2045
+            staticMembersR2045.insert("\(ty).\(node.name.text)"); staticMembersR2045.insert("\(typeStack.joined(separator: ".")).\(node.name.text)")
+        }
         // R243 — a MEMBER may carry the constraint instead of the extension:
         // `extension Gen { func run(_ v: [Int]) -> [Int] where F == (Int) -> Bool { v.filter(op) } }`.
         // Measured silent in exactly the same way as the extension-level spelling, so the clause is
@@ -2676,6 +2697,9 @@ final class DeclCollector: SyntaxVisitor {
             info.body = b
             info.isAccessor = true
             info.subscriptParamsR1526 = node.parameterClause.parameters.map { $0.type.trimmedDescription }
+            // a subscript parameter has NO argument label unless it spells two names (`subscript(dynamicMember k: …)`)
+            info.subscriptLabelsR2043 = node.parameterClause.parameters.map { p in
+                (p.secondName != nil && p.firstName.text != "_" ? p.firstName.text : nil, p.defaultValue != nil) }
             if let sp = setterParam {
                 info.paramNames.insert(sp)                   // a binder even when its type didn't resolve
                 if let et = elemType { info.params[sp] = et }

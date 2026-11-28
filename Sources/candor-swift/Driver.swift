@@ -505,6 +505,9 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
     // hazard this exists to close).
     var unresolvedGenericFields: [(ty: String, field: String, param: String)] = []
     var ctorPathFieldsR1896: [(ty: String, path: String, field: String, spelled: String, file: String)] = []   // SOUNDNESS R1896
+    var iuoFieldsR2046: [(ty: String, path: String, field: String, wrapped: String)] = []   // SOUNDNESS R2037 / R2046
+    var storedNamesR2047: Set<String> = []   // SOUNDNESS R2047 — see DeclCollector
+    var staticMembersR2045: Set<String> = []   // SOUNDNESS R2045 — see DeclCollector
     /// SOUNDNESS R1896 — type key -> field -> the IMPORTED module whose qualifier the field's recorded type spells; read per use file.
     var importedFieldModuleR1896: [String: [String: String]] = [:]
     var memberTypeAliasesByPathAll: [String: [String: Set<String>]] = [:]                          // R1492
@@ -1171,6 +1174,9 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
         for (t, ps) in c.typeGenericFnParams { typeGenericFnParamsAll[t, default: []].formUnion(ps) }   // R243
         unresolvedGenericFields.append(contentsOf: c.unresolvedGenericFields)
         ctorPathFieldsR1896.append(contentsOf: c.ctorPathFieldsR1896)
+        iuoFieldsR2046.append(contentsOf: c.iuoFieldsR2046)   // SOUNDNESS R2037 / R2046
+        storedNamesR2047.formUnion(c.storedNamesR2047)   // SOUNDNESS R2047
+        staticMembersR2045.formUnion(c.staticMembersR2045)   // SOUNDNESS R2045
     }
     // R1938 (L1): the module-identity probe (ModuleIdentityProbe.swift). Reads facts already computed above and writes ONLY to stderr;
     // off by default.
@@ -2780,6 +2786,27 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
         }
         if CallCollector.veinBProbe {
             FileHandle.standardError.write("VBHIT\tR1492A\t\(ty).\(field): \(param).\(assoc) -> \(b)\n".data(using: .utf8)!)
+        }
+    }
+    // SOUNDNESS R2037 / R2046 — A `T!` STORED PROPERTY WHOSE `T` THIS SCAN DECLARES IS TYPED `T`. Recorded untyped (see
+    // `DeclCollector.iuoFieldsR2046`), `self.delegate.recv(b)` over `var delegate: P! = nil` edged nothing (ABSENT, executed write)
+    // and `self.h.run()` over `var h: Outer.View!` bound the ENCLOSING type's own `run` (the hop kept the outer base's type), so
+    // the caller read whatever that unit read. The `P?` and plain spellings one character away resolve; this gives the IUO
+    // spelling the same answer. Only a type or protocol this scan DECLARES: a platform `UIImageView!` stays as R534 left it.
+    // NON-ADDITIVE (the guessed-owner edge and the R1896 own-field hedge it replaces go away), so `CANDOR_R2046_OFF=1`
+    // restores the release's untyped field.
+    if !Env.on("CANDOR_R2046_OFF") {
+        let protos = Set(protocolMethods.keys)
+        for (ty, path, field, w) in iuoFieldsR2046 {
+            let leaf = String(w.split(separator: ".").last ?? Substring(w))
+            // DECLARED here, not merely extended: an extended platform or dependency type (`extension VariableDeclSyntax`, a
+            // `WKInterfaceImage!` outlet under `extension WKInterfaceImage: KingfisherCompatible`) is R534's population (measured on
+            // the pool: typing those moved dependency-joined rows, which is a separate resolution with its own pricing).
+            guard declaredTypes.contains(w) || protos.contains(w) || (w.contains(".") && declaredTypes.contains(leaf)) else { continue }
+            for k in Set([ty, path]) where fields[k]?[field] != nil && fields[k]?[field]?.name == nil {
+                fields[k, default: [:]][field] = (w, false)
+                if CallCollector.veinBProbe { FileHandle.standardError.write("VBHIT\tR2046\t\(k).\(field) -> \(w)\n".data(using: .utf8)!) }
+            }
         }
     }
     for (ty, field, param) in unresolvedGenericFields where fields[ty]?[field]?.name == param {
@@ -5478,6 +5505,26 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
     let platformExtLeaves = Set(platExtLocal.keys).union(platExtChained.keys).union(platExtSources.keys)
         .subtracting(["init", "subscript", "deinit"])
     var r1071Pending: [(caller: String, targets: [String], why: String)] = []
+    /// SOUNDNESS R2047 floor — the member-name sites of each unit (see `CallCollector.floorSitesR2047`).
+    var floorSitesByFnR2047: [String: Set<CallCollector.FloorSite>] = [:]
+    var floorPendingR2047: [(caller: String, targets: [String], why: String)] = []
+    let floorProbeR2047 = Env.trace("CANDOR_R2047_PROBE")
+    /// SOUNDNESS R2034 / R2043 — each subscript unit's label lists, by qual (a type's subscripts share one qual).
+    lazy var subscriptLabelsByQualR2043: [String: [[(label: String?, hasDefault: Bool)]]] = {
+        var m: [String: [[(label: String?, hasDefault: Bool)]]] = [:]
+        for f in allFns { if let l = f.subscriptLabelsR2043 { m[f.qual, default: []].append(l) } }
+        return m
+    }()
+    /// Swift's rule for which subscript a call's labels can select: in order, a defaulted parameter skippable.
+    func subscriptAdmitsR2043(_ call: [String?], _ params: [(label: String?, hasDefault: Bool)]) -> Bool {
+        var i = 0
+        for p in params {
+            if i < call.count, call[i] == p.label { i += 1; continue }
+            if p.hasDefault { continue }
+            return false
+        }
+        return i == call.count
+    }
     // ── SOUNDNESS R1473 — A REQUIREMENT OF A PLATFORM PROTOCOL, CALLED THROUGH AN EXISTENTIAL ─────────────────────
     //
     // `x.description` on `x: any CustomStringConvertible`, `x.hash(into:)` / `x.hashValue` on `any Hashable`,
@@ -6548,6 +6595,36 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
             }
         }
         if !cc.genericWitnessReqs.isEmpty { genericWitnessReqsByUnit[f.qual] = cc.genericWitnessReqs }   // R951
+        if !cc.floorSitesR2047.isEmpty { floorSitesByFnR2047[f.qual, default: []].formUnion(cc.floorSitesR2047) }   // R2047 floor
+        // SOUNDNESS R2034 / R2043 — A SUBSCRIPT THE LABELS DO NOT SELECT IS NOT THE ONE THAT RUNS. `a["x"]` on a subclass that
+        // declares only `subscript(dynamicMember:)` runs the INHERITED `subscript(_:)`; `self[c]` inside that dynamic-member
+        // subscript runs the base's too. The access edged `T.subscript`, which resolves to the type's own units, so the
+        // superclass climb in the property-edge loop (asked only when the own key is EMPTY) never ran: the caller read the own
+        // subscript's effects (nothing) and the base's write was ABSENT (executed). Where NO own subscript's labels admit the
+        // call, the nearest supertype level whose subscript does is edged too. A RESOLUTION, additive: the own edge stays.
+        do {   // ADDITIVE (the own edge stays): no kill switch
+            for (t, labels) in cc.subscriptSitesR2043 {
+                let own = resolveQual("\(t).subscript")
+                guard !own.isEmpty else { continue }
+                let ownSets = own.flatMap { subscriptLabelsByQualR2043[$0] ?? [] }
+                guard !ownSets.isEmpty, !ownSets.contains(where: { subscriptAdmitsR2043(labels, $0) }) else { continue }
+                var level = Array(l4SupersOfR1938(t)).sorted(), seen = Set<String>([t])
+                while !level.isEmpty {
+                    var hit = Set<String>(), next: [String] = []
+                    for sup in level where seen.insert(sup).inserted {
+                        let ts = resolveQual("\(sup).subscript").filter { q in
+                            (subscriptLabelsByQualR2043[q] ?? []).contains { subscriptAdmitsR2043(labels, $0) } }
+                        hit.formUnion(ts)
+                        next.append(contentsOf: l4SupersOfR1938(sup))
+                    }
+                    if !hit.isEmpty {
+                        if CallCollector.veinBProbe { FileHandle.standardError.write("VBHIT\tR2043\t\(f.qual) \(t).subscript -> \(hit.sorted())\n".data(using: .utf8)!) }
+                        edges[f.qual, default: []].formUnion(hit); break
+                    }
+                    level = next.sorted()
+                }
+            }
+        }
         // accessor units: a property READ/WRITE of a known accessor unit is an edge (the reader inherits
         // the getter/observer/subscript's effects — `c.data` reaching the Fs inside `var data: Data { … }`).
         // resolveQual matches the OWN type's `Type.member` unit; when the accessor is INHERITED (the body
@@ -10048,7 +10125,86 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
     // body for: disclosed where that body (transitively) can do anything at all, so a pure helper such as
     // `extension Collection { var isNotEmpty }` costs nothing. A fixpoint, because a disclosure is itself an effect
     // another pending provider's body may reach.
-    if !r1071Pending.isEmpty {
+    // SOUNDNESS R2031–R2039, R2044, R2045 (THE FLOOR LANE) — A MEMBER SITE NO EDGE ANSWERED, WHOSE NAME AN EFFECTFUL UNIT OF THIS
+    // PACKAGE BEARS, IS DISCLOSED. The hand resolver leaves receivers untyped in many spellings (a literal, `case let .a(p)`, an
+    // `Optional` extension's `self`, a `typealias`'d tuple's element, `[T]()`, a key path over an existential, an implicit member
+    // in a case pattern, a payload declared in `extension Outer.Nested`), and a member read or call on one edged nothing: the
+    // caller was ABSENT over an executed write. R1931 discloses the CALL spelling of that residue when the collector knows it
+    // dropped the call; the property read, the key-path component, the implicit member and the call on a receiver typed to a
+    // type with no such member never reached it. This asks the question once, after the graph, per unit and leaf: a site
+    // whose leaf names a unit of this package, where no edge of the unit reaches ANY unit of that leaf, is hedged with R1931's
+    // token, decided in R1071's fixpoint but on a CONCRETE effect of such a unit (a disclosure-only target does not license a
+    // new disclosure, which would cascade). NOT disclosed: a name the platform also declares (R1931's exclusion, the same cost
+    // rule: `contains`, `description`); a receiver typed to a type this scan DECLARES that stores the name (a stored property has
+    // no unit); a typed receiver of a type this scan does not declare (a dependency's or the platform's member: their own arms
+    // answer those), except a stdlib nominal it extends (`Optional`, read for a value it did not type); `super.m()`; a receiver R1499
+    // shows is a platform hop's value (`l.threadDictionary.m()`, the collector drops those sites); and, for an
+    // implicit `.x` in a case pattern, any unit that is not STATIC (only a static member or a case can be named there). Per unit
+    // and leaf, not per site: a second site of a leaf one site of the unit did reach is a residual this does not see.
+    // Measured on the 39-entry swift pool (chained): ~250 rows newly carry `Unknown` of 102,140 analysed units (~0.25%).
+    // ADDITIVE (it only adds `Unknown`), so no kill switch; `CANDOR_R2047_PROBE=1` prints each site's decision and each hedge.
+    if !floorSitesByFnR2047.isEmpty {
+        func leafOfQual(_ q0: String) -> String {
+            let q = q0.hasSuffix(GETTER_VIEW_SUFFIX) ? String(q0.dropLast(GETTER_VIEW_SUFFIX.count)) : q0
+            let base = q.prefix { $0 != "(" && $0 != "#" }
+            return String(base.split(separator: ".").last ?? "")
+        }
+        func storesField(_ t: String, _ m: String) -> Bool {
+            if fields[t]?[m] != nil || storedNamesR2047.contains("\(t).\(m)") { return true }
+            var seen = Set<String>(), queue = Array(l4SupersOfR1938(t))
+            while let x = queue.popLast() {
+                guard seen.insert(x).inserted else { continue }
+                if fields[x]?[m] != nil || storedNamesR2047.contains("\(x).\(m)") { return true }
+                queue.append(contentsOf: l4SupersOfR1938(x))
+            }
+            return false
+        }
+        for (caller, sites) in floorSitesByFnR2047.sorted(by: { $0.key < $1.key }) {
+            let reached = Set((edges[caller] ?? []).map(leafOfQual))
+            var asked = Set<String>()
+            for site in sites.sorted(by: { ($0.leaf, $0.root ?? "") < ($1.leaf, $1.root ?? "") }) {
+                let leaf = site.leaf
+                guard c12OwnLeaves.contains(leaf), let ts = c12OwnLeafQuals[leaf], !ts.isEmpty, !reached.contains(leaf) else { continue }
+                // an implicit `.x` in a case pattern names a STATIC member (or a case, which has no unit): only those can answer it
+                var ts2 = ts.filter { $0 != caller && (!site.implicit || staticMembersR2045.contains(String($0.prefix { $0 != "(" && $0 != "#" }))) }
+                guard !ts2.isEmpty else { continue }
+                // A name the PLATFORM also declares (`contains`, `isEmpty`, `append`, `lowercased`) is likelier the platform's
+                // member — an `OptionSet`'s `contains`, a `String`'s `lowercased` — than this package's: R1931's exclusion, asked
+                // of every site (measured on the pool: without it the typed-stdlib sites dominated the cost).
+                let platformNamed = STDLIB_MEMBER_LABELS[leaf] != nil || STDLIB_PROPERTY_NAMES.contains(leaf)
+                var why: String? = nil
+                if platformNamed {
+                    why = nil
+                } else if site.typed, let r = site.root {
+                    if declaredTypes.contains(r) {
+                        // a receiver typed by a SIMPLE name `R` whose member is declared on a NESTED type of that name
+                        // (`extension Outer.R { var m }`, R2035): the simple key cannot reach `Outer.R.m`. Only those units are
+                        // asked; a same-named member of an unrelated type (the identity lanes' mirror cells, where the call is a
+                        // dependency's `Kit` and the scan's own `Kit` is loud) is not a reason.
+                        let nested = ts2.filter { q in
+                            let base = q.prefix { $0 != "(" && $0 != "#" }
+                            guard let dot = base.lastIndex(of: ".") else { return false }
+                            return base[..<dot].hasSuffix("." + r)
+                        }
+                        if !nested.isEmpty, !storesField(r, leaf) { why = "dispatch:\(r).\(leaf)"; ts2 = nested }
+                    } else if STDLIB_NOMINALS.contains(r), localTypes.contains(r) {
+                        // a stdlib nominal this scan merely EXTENDS (`extension Optional where Wrapped == T`) is the engine's
+                        // reading of a value it did not type (`if let x = self` is a `T`, not an `Optional`): say so.
+                        why = "dispatch:<untyped>.\(leaf)"
+                    }
+                    // any other typed receiver is a dependency's or the platform's type: their own arms answer it
+                } else {
+                    why = "dispatch:<untyped>.\(leaf)"
+                }
+                if floorProbeR2047 {
+                    FileHandle.standardError.write("R2047SITE\t\(caller)\t\(leaf)\t\(site.root ?? "-")\t\(site.typed)\t\(why ?? "skip")\n".data(using: .utf8)!)
+                }
+                guard let w = why, asked.insert(w).inserted, !(whyMap[caller]?.contains(w) ?? false) else { continue }
+                floorPendingR2047.append((caller, ts2, w))
+            }
+        }
+    }
+    if !r1071Pending.isEmpty || !floorPendingR2047.isEmpty {
         var changed = true
         while changed {
             changed = false
@@ -10061,6 +10217,17 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
                     if r974aProbe, why.hasSuffix(" witness passed to a chained package") {
                         FileHandle.standardError.write("R974AHEDGE \(caller) \(why)\n".data(using: .utf8)!)
                     }
+                    direct[caller, default: []].insert("Unknown")
+                    whyMap[caller, default: []].insert(why)
+                    changed = true
+                }
+            }
+            // SOUNDNESS R2047 floor — the same question, asked of a CONCRETE effect: a target whose only effect is a disclosure
+            // does not license a new one (the hedge would cascade through every caller of an already-hedged leaf, and the
+            // `deny E` gate it protects never moved on a disclosure-only target).
+            for (caller, targets, why) in floorPendingR2047 where !(whyMap[caller]?.contains(why) ?? false) {
+                if targets.contains(where: { !(pre[$0] ?? []).subtracting(["Unknown"]).isEmpty }) {
+                    if floorProbeR2047 { FileHandle.standardError.write("R2047HEDGE\t\(caller)\t\(why)\n".data(using: .utf8)!) }
                     direct[caller, default: []].insert("Unknown")
                     whyMap[caller, default: []].insert(why)
                     changed = true

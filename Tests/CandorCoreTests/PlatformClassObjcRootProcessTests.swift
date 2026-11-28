@@ -116,7 +116,8 @@ final class PlatformClassObjcRootProcessTests: XCTestCase {
         }
         let off = try scan(root, env: ["CANDOR_R1485_OFF": "1"])
         for fn in Self.wasSilent {
-            XCTAssertNil(ProcessHarness.inferred(off, fn), "\(fn) under CANDOR_R1485_OFF — the release's silence: \(off[fn] ?? [:])")
+            // the release charged nothing; SOUNDNESS R2047's floor arm now discloses the unanswered member (`Unknown`), never a charge
+            XCTAssertNil(ProcessHarness.noConcreteEffect(off, fn), "\(fn) under CANDOR_R1485_OFF — the release's silence: \(off[fn] ?? [:])")
         }
     }
 
