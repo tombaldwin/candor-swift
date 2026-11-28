@@ -103,6 +103,19 @@ elif kind=="app" and mac:
         if pick:
             zm=(R.get("tierZ") or {}).get("modules",[])
             dest="generic/platform=iOS Simulator"
+            rcs,os_,es,_,_=Z.run(["xcodebuild","-showBuildSettings","-scheme",pick,"-json",cont[0],cont[1]],cwd=os.path.dirname(cont[1]),timeout=300)
+            try:
+                bs=[x["buildSettings"] for x in json.loads(os_) if x.get("buildSettings")]
+                apps=[b for b in bs if "application" in str(b.get("PRODUCT_TYPE",""))] or bs
+                sp=str(apps[0].get("SUPPORTED_PLATFORMS","")) if apps else ""
+                B["supported_platforms"]=sp
+                if "iphonesimulator" in sp or not sp: dest="generic/platform=iOS Simulator"
+                elif "macosx" in sp: dest="generic/platform=macOS"
+                elif "appletvsimulator" in sp: dest="generic/platform=tvOS Simulator"
+                elif "watchsimulator" in sp: dest="generic/platform=watchOS Simulator"
+                elif "xrsimulator" in sp: dest="generic/platform=visionOS Simulator"
+            except Exception: B["supported_platforms"]="unreadable"
+            B["destination"]=dest
             D=os.path.join(W,"dd")
             def xb(extra):
                 return Z.run(["xcodebuild","build",cont[0],cont[1],"-scheme",pick,"-destination",dest,"-derivedDataPath",D,"CODE_SIGNING_ALLOWED=NO","COMPILER_INDEX_STORE_ENABLE=YES","ONLY_ACTIVE_ARCH=YES"]+extra,cwd=os.path.dirname(cont[1]),timeout=1500)
