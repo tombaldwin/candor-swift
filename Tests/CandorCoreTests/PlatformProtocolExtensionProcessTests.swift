@@ -82,7 +82,8 @@ final class PlatformProtocolExtensionProcessTests: XCTestCase {
         }
         XCTAssertEqual(try gate("deny Fs sugar"), 1, "the gate sees the write")
         XCTAssertNotEqual(try gate("deny Fs sugar", ["CANDOR_R1071P_OFF": "1"]), 1, "kill switch restores the release's silence")
-        XCTAssertNil(try scan(["CANDOR_R1071P_OFF": "1"])["sugar"], "kill switch restores the release reading")
+        // no concrete effect with the switch (SOUNDNESS R2047's floor arm discloses the unanswered `stampAll` as `Unknown`)
+        XCTAssertNil(ProcessHarness.noConcreteEffect(try scan(["CANDOR_R1071P_OFF": "1"]), "sugar"), "kill switch restores the release reading")
     }
 
     func testADependencysPlatformProtocolExtensionReachesAStdlibReceiver() throws {

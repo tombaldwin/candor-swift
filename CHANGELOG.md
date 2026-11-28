@@ -10,6 +10,19 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+- ⚠ **SOUNDNESS R2031–R2039, R2043–R2046 (the floor lane): thirteen executed silences the index-store differential exposed are
+  now charged or disclosed.** Three resolutions: a subscript access whose labels no own subscript admits edges the nearest
+  supertype subscript that does (R2034, R2043: `a["x"]` on a subclass declaring only `subscript(dynamicMember:)`); a `T!` stored
+  property whose `T` this scan declares is typed `T` (R2037, R2046: `self.delegate.m()` over `var delegate: P! = nil`, and
+  `self.h.run()` no longer binding the enclosing `run`; kill switch `CANDOR_R2046_OFF=1`, the one non-additive change). One
+  site hedge: a member call, property read, key-path component or case-pattern implicit member that no edge of its unit
+  answered, whose name an effectful unit of this package bears, reads `Unknown {dispatch:<untyped>.<m>}` (or `dispatch:<T>.<m>`
+  on a declared type), decided after the graph on a concrete effect (R2031 literal receivers, R2032 key paths over existentials,
+  R2033 `case let .a(p)`, R2035 `extension Outer.Nested` payloads, R2036 `typealias`'d tuples, R2038 `[T]()`, R2039
+  `extension Optional`'s `self`, R2044 `Bundle.main.nx.m`, R2045 `case .v(.m)`). Platform-named members are excluded (R1931's
+  rule). Pool cost (39 entries, chained): 246 rows newly `Unknown` of 102,140 analysed units (0.24%), 17 rows newly charged a
+  concrete effect, 8 hedges removed over bodies read pure. Matrix: `Tests/Fixtures/FloorR2047`, `FloorSiteHedgeR2047ProcessTests`.
+
 - New weekly (and dispatchable) `index-diff` workflow: builds this engine, then runs the umbrella's
   `bin/swift-index-diff.py --selftest` and its pinned 17-package pool differential. The differential compares the callee the
   compiler's index store binds at each call site with this engine's call graph and rows. It reports disagreements, `dispatch:`

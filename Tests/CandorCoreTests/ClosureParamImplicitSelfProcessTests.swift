@@ -56,8 +56,9 @@ final class ClosureParamImplicitSelfProcessTests: XCTestCase {
         for fn in ["Reactive.cCountDown", "Reactive.cParamOnly", "Reactive.cParamBase"] {
             XCTAssertTrue(ProcessHarness.inferred(by, fn)?.contains("Env") == true, "\(fn) under CANDOR_R1472C_OFF — \(by[fn] ?? [:])")
         }
-        // …and WITHOUT R1485 the false edge was the only charge on countDownDuration: why defect C waited for it.
+        // …and WITHOUT R1485 the false edge was the only charge on countDownDuration: why defect C waited for it. (No concrete
+        // effect; SOUNDNESS R2047's floor arm now discloses the unanswered `cpd` site as `Unknown` rather than leaving it silent.)
         let noB2 = try scan(["CANDOR_R1485_OFF": "1"])
-        XCTAssertNil(ProcessHarness.inferred(noB2, "Reactive.cCountDown"), "\(noB2["Reactive.cCountDown"] ?? [:])")
+        XCTAssertNil(ProcessHarness.noConcreteEffect(noB2, "Reactive.cCountDown"), "\(noB2["Reactive.cCountDown"] ?? [:])")
     }
 }

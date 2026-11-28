@@ -813,6 +813,42 @@ final class CallCollector: SyntaxVisitor {
     /// SOUNDNESS R1706 — a name's ONE binding when it is an UNTYPED copy of another name (`var j = i`): its initializer. A binding has the
     /// static type of what it copies, so `j` is written exactly as `i` is — see `writtenTypeArgsR1523`.
     var untypedCopiesR1706: [String: ExprSyntax] = [:]
+    /// SOUNDNESS R2031–R2039, R2044, R2045 (the floor lane) — EVERY member-name site of this body: a member call, a property read, a
+    /// key-path component, an implicit member (`.x`). `root` is what `rootOf` made of the receiver, `typed` whether that is a
+    /// RECORDED binding rather than a guess or nothing. The Driver asks, after the graph, whether each site whose leaf names an
+    /// effectful unit of THIS package was answered by any edge to a unit of that leaf; see `Driver.floorSiteHedgeR2047`.
+    struct FloorSite: Hashable { var leaf: String; var root: String?; var typed: Bool; var implicit = false }
+    var floorSitesR2047: Set<FloorSite> = []
+    /// SOUNDNESS R2034 / R2043 — a subscript ACCESS on a local type: the receiver's type and the call's argument labels, so the
+    /// Driver can tell which subscript the labels select (an own `subscript(dynamicMember:)` does not answer `a["x"]`).
+    var subscriptSitesR2043: [(type: String, labels: [String?])] = []
+    func noteFloorSiteR2047(_ leaf: String, _ base: ExprSyntax?, implicit: Bool = false) {
+        guard !Self.METATYPE_MEMBERS.contains(leaf), leaf.first.map({ !$0.isUppercase }) ?? false else { return }
+        // `super.m()` is the superclass's member, answered by the super arm (R1874); not an untyped receiver
+        if let b = base, Self.peel(b).as(SuperExprSyntax.self) != nil { return }
+        // a RE-ASK of the receiver's type: the probes it would emit were (or will be) emitted by the visit that owns the site
+        if identProbeOn { Thread.current.threadDictionary[identProbeMuteKey] = true }
+        muteVbR2047 = true
+        let r = base.map { rootOf($0) }
+        muteVbR2047 = false
+        if identProbeOn { Thread.current.threadDictionary.removeObject(forKey: identProbeMuteKey) }
+        let root = r?.root
+        let typed = root != nil && r?.opaqueHop == false && (r?.isVar == true || root?.first?.isUppercase == true) && !(root?.hasPrefix("<") ?? true)
+        // R1499's authority: a receiver that is a guess through a PLATFORM-declared hop on a platform-rooted local class
+        // (`l.threadDictionary`, or a local bound from it) is the platform's value, not the local class: its own arms answer it
+        if let b = base, !Self.r1499Off, platformHopExprsR1499.contains(Self.peel(b).id) || platformHopExprsR1499.contains(b.id)
+            || (Self.peel(b).as(DeclReferenceExprSyntax.self).map { platformHopVarsR1499.contains($0.baseName.text) } ?? false) { return }
+        floorSitesR2047.insert(FloorSite(leaf: leaf, root: typed ? root : nil, typed: typed, implicit: base == nil && implicit))
+    }
+    static func inPatternR2045(_ n: Syntax) -> Bool {
+        var p = n.parent
+        while let c = p {
+            if c.is(ExpressionPatternSyntax.self) { return true }
+            if c.is(CodeBlockSyntax.self) || c.is(ClosureExprSyntax.self) || c.is(MemberBlockSyntax.self) { return false }
+            p = c.parent
+        }
+        return false
+    }
     var binderCountsR1706: [String: Int] = [:]
     /// SOUNDNESS R1706 — `for var it in a`: the binder's source is the SEQUENCE `a`, and `it` has its ELEMENT type.
     var elementCopiesR1706: [String: ExprSyntax] = [:]
@@ -4269,8 +4305,9 @@ final class CallCollector: SyntaxVisitor {
     static let veinBProbe = Env.trace("CANDOR_VEINB_PROBE")
     /// VEIN B REACH — one stderr line each time a vein-B arm ANSWERS, so an A/B over a corpus with none of
     /// the shape says so instead of reading as a safely-inert change.
+    var muteVbR2047 = false   // SOUNDNESS R2047 — see `noteFloorSiteR2047`
     func vbHit(_ row: String, _ detail: @autoclosure () -> String) {
-        guard Self.veinBProbe else { return }
+        guard Self.veinBProbe, !muteVbR2047 else { return }
         FileHandle.standardError.write("VBHIT\t\(row)\t\(detail())\n".data(using: .utf8)!)
     }
     /// VEIN B REACH — why a member-access receiver's root is a GUESS: the last hop names a field this
@@ -11805,6 +11842,11 @@ final class CallCollector: SyntaxVisitor {
         let prev = lsCtxRawR1938
         lsCtxRawR1938 = lsIsSourceR1938(Syntax(node)) ? node.base.flatMap { lsReceiverNameR1938($0) } : nil
         defer { lsCtxRawR1938 = prev }
+        // SOUNDNESS R2047 floor — see `floorSitesR2047`. Asked INSIDE the node's lane-LS context, so the receiver reads as the visit
+        // below reads it. An implicit member (`.x`) only inside a case PATTERN (R2045): elsewhere the contextual type is the
+        // argument's or the return's, a population this lane does not price.
+        if node.base != nil { noteFloorSiteR2047(node.declName.baseName.text, node.base) }
+        else if Self.inPatternR2045(Syntax(node)) { noteFloorSiteR2047(node.declName.baseName.text, nil, implicit: true) }
         let before = calls.count
         let r = visitMemberAccessR1938(node)
         l3MarkDeclFileR1938(from: before)
@@ -13090,6 +13132,7 @@ final class CallCollector: SyntaxVisitor {
         // dropped silently instead of dispatching over the conformers' subscript units.
         if let rt = base.root, localTypes.contains(rt), !localProtocols.contains(rt) {
             propertyEdges.insert("\(rt).subscript")
+            subscriptSitesR2043.append((rt, node.arguments.map { $0.label?.text }))   // SOUNDNESS R2034 / R2043
         } else if let rt = base.root, localProtocols.contains(rt) {
             protoPropReads.append((rt, "subscript"))
         } else if let rt = base.root, base.isVar, !base.opaqueHop, node.arguments.first?.label?.text != "keyPath" {
@@ -13107,6 +13150,8 @@ final class CallCollector: SyntaxVisitor {
     // an implicit root (`\.heavy` as a `map`/`filter`/… argument) takes the receiver's ELEMENT type. A
     // non-local / unresolved root edges nothing (resolveQual drops it — no fabrication).
     override func visit(_ node: KeyPathExprSyntax) -> SyntaxVisitorContinueKind {
+        // SOUNDNESS R2047 floor — every property component is a getter the application runs; its root is not typed here.
+        for c in node.components { if let pc = c.component.as(KeyPathPropertyComponentSyntax.self) { noteFloorSiteR2047(pc.declName.baseName.text, nil) } }
         guard let lastProp = node.components.last?.component
                 .as(KeyPathPropertyComponentSyntax.self)?.declName.baseName.text else { return .visitChildren }
         var rootType: String? = node.root.flatMap { typeName($0).name }

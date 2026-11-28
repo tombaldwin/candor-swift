@@ -1,0 +1,13 @@
+nSubDirect       exec=N1_base_sub 
+nSubMap          exec=N1_base_sub 
+nSub2Direct      exec=N1_base_sub 
+nSub3Direct      exec=N1_base_sub 
+nSubQDirect      exec=
+nBundleBody      exec=N5_bundle 
+nPlatWrapParam   exec=N5_bundle 
+nWrapBody        exec=N5_wrapped 
+nWrapQuiet       exec=
+nPat             exec=N7_pattern_static 
+nPatIf           exec=N7_pattern_static 
+nPatExplicit     exec=N7_pattern_static 
+nPatQ            exec=
