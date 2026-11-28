@@ -183,6 +183,8 @@ extension Msg {
         // EXECUTED WRITES, field not typed by this change: the C12 hedge must remain, with its own token, in both arms
         var hedged: [(String, String)] = [("Msg.s_dkind", "wipeKindDep"), ("Msg.s_mk", "wipeDep"), ("Msg.s_fac", "wipeDep"),
                                           ("Msg.s_gen", "wipeGen"),
+                                          // an `T!` stored field nothing types: hedged on the call (a pure twin is hedged too — the reason is the untyped receiver)
+                                          ("Msg.s_iuo", "wipeOwn"), ("Msg.s_iuo_pure", "calmOwn"),
                                           // Fable B1/B2: the scan also declares `Teller`; `Maker` is a free FUNCTION of the dependency (executed WRITES)
                                           ("Msg.s_b1", "settleUp"), ("Msg.s_b2", "wipeDep")]
         // EXECUTED pure twins
@@ -199,13 +201,6 @@ extension Msg {
                 } else {
                     let disclosed = !(r[c]?.invisible.isEmpty ?? true) || !(r[c]?.why.isEmpty ?? true) || (r[c]?.effects.contains("Fs") ?? false)
                     XCTAssertTrue(disclosed, "standalone \(c): must not read silent — rows: \(r)")
-                }
-            }
-            // SOUNDNESS R2046 — the `T!` stored fields are typed by their declared `T` now (both spellings charge; the pure twin is
-            // in `pure`); under `CANDOR_R2046_OFF` they read main's C12 hedge again
-            if env["CANDOR_R2046_OFF"] != "1" {
-                for c in ["Msg.s_iuo", "Msg.s_iuo_self"] {
-                    XCTAssertTrue(r[c]?.effects.contains("Fs") ?? false, "chained=\(chained) \(c): the IUO field is typed (R2046) — rows: \(r)")
                 }
             }
             for (c, leaf) in hedged {

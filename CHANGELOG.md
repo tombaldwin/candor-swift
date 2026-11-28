@@ -10,19 +10,18 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
-- ⚠ **SOUNDNESS R2031–R2039, R2043–R2046 (the floor lane): thirteen executed silences the index-store differential exposed are
-  now charged or disclosed.** Three resolutions: a subscript access whose labels no own subscript admits edges the nearest
-  supertype subscript that does (R2034, R2043: `a["x"]` on a subclass declaring only `subscript(dynamicMember:)`); a `T!`
-  property (stored or computed) is typed `T` when the module of the file declaring it declares `T` (by full path or under an
-  enclosing type; with no known module, only when the scan declares the name once and the file imports no dependency) (R2037, R2046: `self.delegate.m()` over `var delegate: P! = nil`, and
-  `self.h.run()` no longer binding the enclosing `run`; kill switch `CANDOR_R2046_OFF=1`, the one non-additive change). One
-  site hedge: a member call, property read, key-path component or case-pattern implicit member that no edge of its unit
-  answered, whose name an effectful unit of this package bears, reads `Unknown {dispatch:<untyped>.<m>}` (or `dispatch:<T>.<m>`
-  on a declared type), decided after the graph on a concrete effect (R2031 literal receivers, R2032 key paths over existentials,
-  R2033 `case let .a(p)`, R2035 `extension Outer.Nested` payloads, R2036 `typealias`'d tuples, R2038 `[T]()`, R2039
-  `extension Optional`'s `self`, R2044 `Bundle.main.nx.m`, R2045 `case .v(.m)`). Platform-named members are excluded (R1931's
-  rule). Pool cost (39 entries, chained): 246 rows newly `Unknown` of 102,140 analysed units (0.24%), 17 rows newly charged a
-  concrete effect, 8 hedges removed over bodies read pure. Matrix: `Tests/Fixtures/FloorR2047`, `FloorSiteHedgeR2047ProcessTests`.
+- ⚠ **SOUNDNESS R2031–R2036, R2038, R2039, R2043–R2045, R2047 (the floor lane): executed silences the index-store differential
+  exposed are now charged or disclosed.** One resolution: a subscript access whose labels no own subscript admits edges the
+  nearest supertype subscript that does (R2034, R2043: `a["x"]` on a subclass declaring only `subscript(dynamicMember:)`). One
+  site hedge (R2047): a member call, property read, key-path component or case-pattern implicit member that no edge of its unit
+  answered, whose name an effectful unit of this package bears, reads `Unknown {dispatch:<untyped>.<m>}` (or `dispatch:<R>.<m>`
+  for a member declared on a nested `Outer.R`), decided after the graph on a concrete effect (R2031 literal receivers, R2032 key
+  paths over existentials, R2033 `case let .a(p)`, R2035 `extension Outer.Nested` payloads, R2036 `typealias`'d tuples, R2038
+  `[T]()`, R2039 `extension Optional`'s `self`, R2044 `Bundle.main.nx.m`, R2045 `case .v(.m)`, and R2037's `self.delegate.m()`
+  over `P!`). Platform-named members are excluded (R1931's rule). NOT in this change: typing a `T!` field (R2037/R2046) was
+  withdrawn after two merge-review rounds (module collisions); R2046's `self.h.run()` self-binding stays as 0.44.0 read it, and
+  Fable's e1/e1x/e3 fixtures pin 0.44.0's reading as that lane's acceptance cells. Pool cost (39 entries, chained): 241 rows newly `Unknown` of 102,140 analysed units (0.24%), 2 rows newly charged a concrete effect (R2043), no row removed and no `Unknown` lost.
+  Matrix: `Tests/Fixtures/FloorR2047`, `FloorSiteHedgeR2047ProcessTests`.
 
 - SOUNDNESS R2065: a scan no longer executes anything from the scanned tree. `--target` over a package with a
   `Package@swift-*.swift`, and the Xcode resolver (both `--target` and the whole-repo module-identity pass) over a local
