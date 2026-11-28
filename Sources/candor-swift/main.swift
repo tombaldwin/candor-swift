@@ -753,31 +753,56 @@ if noSources {
 // plus Xcode 16 synchronized folders with their per-target membership exceptions, plus the in-project
 // dependency closure. Same refusal contract as the SPM path — every failure exits 2, because a
 // half-resolved scope is a purity claim over the files it silently dropped.
-/// `swift package dump-package --package-path <dir>` as JSON text, or nil when unavailable — SwiftPM
-/// itself reading a manifest, for whichever of this engine's TWO reasons needs SwiftPM's own answer
-/// rather than a structural one: a manifest the structural parser cannot follow at all (targets built by
-/// helper functions over hoisted arrays — WordPress's Modules), or one where a structural parse of a
-/// SINGLE file cannot be trusted because a VERSION-SPECIFIC manifest (`Package@swift-<version>.swift`)
-/// means SwiftPM's real answer depends on the toolchain actually invoking the build. This EXECUTES the
-/// manifest, which is why every caller treats it as a last resort and discloses when it was reached. No
-/// toolchain ⇒ nil ⇒ every caller's own "cannot be proven" refusal fires downstream.
+/// SOUNDNESS R2065 — candor NEVER EXECUTES THE SCANNED TREE'S CODE, and that includes its manifest.
+/// What stood here was `dumpSwiftPackageJSON`, which ran `swift package dump-package`: SwiftPM compiles
+/// and RUNS `Package.swift` (unsandboxed on Linux) to answer it, so a scan of an untrusted checkout ran
+/// that checkout's code. Measured on 0.44.0 with a manifest that sleeps 8 s: `--target Lib` took 9 s with
+/// a `Package@swift-5.9.swift` beside it and 0 s without. Both callers now read the manifest as DATA:
+///   · the `--target` platform read over a version-specific manifest takes the UNION over every candidate
+///     manifest's structural read (see `versionManifestCandidates` below);
+///   · the Xcode resolver's programmatic-manifest fallback gets NO dump reader, so the provably-partial
+///     structural read refuses (exit 2, `unresolvableLocalProduct`) exactly as it already did on a machine
+///     with no toolchain. The zero-execution manifest evaluator (swift design T1a) is the remedy for that
+///     refusal, and `XcodeScopeFS.dumpPackage` is where it plugs in.
+/// `NoExecutionGuardTests` pins that no `Process` in this engine names anything but candor-swift itself.
+
+/// This engine's OWN executable, for the two child scans it spawns (`--workspace`, the ⟨0.29⟩ peek) —
+/// or nil when it cannot be named without consulting the current directory.
 ///
-/// ONE IMPLEMENTATION for both reasons: a second copy of a process spawn that shells to the same command
-/// is a second set of answers about the same manifest, and the two callers must never disagree about how
-/// `swift` is found (`/usr/bin/env swift`, PATH-resolved — never an absolute guess at an install location).
-func dumpSwiftPackageJSON(_ dir: String) -> String? {
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    p.arguments = ["swift", "package", "dump-package", "--package-path", dir]
-    let out = Pipe(), err = Pipe()
-    p.standardOutput = out
-    p.standardError = err
-    guard (try? p.run()) != nil else { return nil }
-    let data = out.fileHandleForReading.readDataToEndOfFile()
-    _ = err.fileHandleForReading.readDataToEndOfFile()
-    p.waitUntilExit()
-    guard p.terminationStatus == 0 else { return nil }
-    return String(data: data, encoding: .utf8)
+/// NOT bare `CommandLine.arguments[0]`. Invoked through PATH, argv[0] is the bare name `candor-swift`,
+/// and `URL(fileURLWithPath:)` resolves a bare name against the CURRENT DIRECTORY — which is very often
+/// the tree being scanned. Measured on 0.44.0: a file named `candor-swift` at the root of the scanned
+/// package was EXECUTED once per local path dependency by `candor-swift . --workspace` (the same
+/// no-execution invariant as R2065, through the engine's own spawn instead of SwiftPM's). The loader's
+/// answer (`Bundle.main.executablePath`, from the kernel on both hosts) comes first; argv[0] is accepted
+/// only when it already names a path (contains `/`), because then the user typed which file to run.
+func candorSelfExecutableURL() -> URL? {
+    if let p = Bundle.main.executablePath, p.hasPrefix("/") { return URL(fileURLWithPath: p) }
+    let a0 = CommandLine.arguments.first ?? ""
+    return a0.contains("/") ? URL(fileURLWithPath: a0) : nil
+}
+struct SelfExecutableUnknown: Error {}
+
+/// The candidate manifests SwiftPM chooses between at `rootDir` — `Package.swift` plus every
+/// `Package@swift-<version>.swift` — sorted, or nil when no version-specific manifest exists (the base is
+/// then the only candidate and its structural read is the answer). Listed from the directory, never by
+/// asking SwiftPM, which would execute them (R2065).
+func versionManifestCandidates(_ rootDir: String) -> [String]? {
+    let overlays = ((try? FileManager.default.contentsOfDirectory(atPath: rootDir)) ?? [])
+        .filter { $0.hasPrefix("Package@swift-") && $0.hasSuffix(".swift") }
+    return overlays.isEmpty ? nil : (["Package.swift"] + overlays.sorted())
+}
+
+/// The UNION of the platform families declared by every candidate manifest, or nil when any candidate is
+/// unreadable (nil source) or declares nothing provable — see `parsePackagePlatformFamilies`. Sound for
+/// whichever candidate the building toolchain selects, because it is a superset of each.
+func unionPlatformFamilies(_ sources: [String?]) -> Set<String>? {
+    var union: Set<String> = []
+    for src in sources {
+        guard let src, let fams = parsePackagePlatformFamilies(manifestSource: src) else { return nil }
+        union.formUnion(fams)
+    }
+    return union.isEmpty ? nil : union
 }
 
 /// The filesystem the Xcode resolver reads through — ONE construction, used by the `--target`
@@ -804,8 +829,7 @@ func makeXcodeScopeFS() -> XcodeScopeFS {
                     .map { (dir as NSString).appendingPathComponent($0) }
                     .filter(isDirectory)
             },
-            directoryExists: isDirectory,
-            dumpPackage: dumpSwiftPackageJSON)
+            directoryExists: isDirectory)
 }
 
 /// Fold resolved Xcode scopes into the two PER-FILE maps the driver consults: which local package
@@ -1070,10 +1094,10 @@ func scopeToXcodeTarget(_ want: String, rootDir: String, sourcePaths: inout [Str
                 + "[\(scope.localPackages.joined(separator: ", "))]"
         }
         if !scope.packagesReadViaDump.isEmpty {
-            // Manifest code was EXECUTED for these (SwiftPM's own reader) — that is a different trust
-            // statement from a structural parse, and the reader gets to know it happened.
-            note += " (\(scope.packagesReadViaDump.joined(separator: ", ")) read via "
-                + "`swift package dump-package` — manifest too dynamic for the structural parser)"
+            // Read through `XcodeScopeFS.dumpPackage`, not the structural parse — a different reader, and
+            // the user gets to know. No production reader is wired since R2065; kept for T1a's evaluator.
+            note += " (\(scope.packagesReadViaDump.joined(separator: ", ")) read by the manifest data "
+                + "reader — manifest too dynamic for the structural parser)"
         }
         note += ", \(sourcePaths.count) of \(before) source file(s)."
         if !judgedNoTargets.isEmpty {
@@ -1229,19 +1253,27 @@ if let want = scopeTarget {
         // live code a real `deny Fs` gate should have caught (AS-EFF-006, silently exit 0 instead of 1).
         //
         // So: a structural read of `Package.swift` alone is only trustworthy when NO version-specific
-        // manifest exists at all. The moment one does, this reaches for `swift package dump-package` —
-        // SwiftPM's OWN manifest loader, the one sound authority for which file governs and what it
-        // declares, exactly as `dumpPackage` is already the last resort for a manifest the structural
-        // parser cannot follow (XcodeTargets.swift). A structural read of the BASE file is not even
-        // attempted in that case: it could be answering about a manifest that will not be the one built.
-        // `dumpSwiftPackageJSON` returning nil (no toolchain, a failed process, unparseable output) falls
-        // through to `parsePackagePlatformFamilies(dumpPackageJSON:)`'s own nil, which this feature reads
-        // exactly like "cannot be proven" everywhere else: prune nothing.
-        let hasVersionSpecificManifest = ((try? fm.contentsOfDirectory(atPath: rootDir)) ?? [])
-            .contains { $0.hasPrefix("Package@swift-") && $0.hasSuffix(".swift") }
-        let platformFamilies: Set<String>? = hasVersionSpecificManifest
-            ? dumpSwiftPackageJSON(rootDir).flatMap(parsePackagePlatformFamilies(dumpPackageJSON:))
-            : manifestSrc.flatMap(parsePackagePlatformFamilies(manifestSource:))
+        // manifest exists at all. The moment one does, the answer must hold for EVERY toolchain that could
+        // build the package, since which candidate governs is the builder's toolchain's choice, not ours.
+        //
+        // SOUNDNESS R2065: this used to ask `swift package dump-package`, which EXECUTES the manifest — a
+        // scan running the scanned tree's code. It now reads every candidate (`Package.swift` and each
+        // `Package@swift-*.swift`) as DATA and takes the UNION of their declared platform families. Pruning
+        // a file only when it compiles to nothing on every platform ANY candidate declares is sound for
+        // whichever candidate governs: the union is a superset of the governing set, so a file dead under
+        // the union is dead under it. Any candidate that cannot be read, or whose `platforms:` cannot be
+        // proven (absent = every platform, computed, unmappable), makes the whole read nil: prune nothing.
+        // The cost is precision, never soundness: an overlay that NARROWS the set no longer prunes what the
+        // wider base still declares, because a toolchain older than the overlay would build that code.
+        let platformFamilies: Set<String>?
+        if let candidates = versionManifestCandidates(rootDir) {
+            platformFamilies = unionPlatformFamilies(candidates.map { c -> String? in
+                c == "Package.swift" ? manifestSrc
+                    : try? String(contentsOfFile: (rootDir as NSString).appendingPathComponent(c), encoding: .utf8)
+            })
+        } else {
+            platformFamilies = manifestSrc.flatMap(parsePackagePlatformFamilies(manifestSource:))
+        }
         var platformPrunedHere = 0
         if let platformFamilies {
             sourcePaths = sourcePaths.filter { p in
@@ -1464,7 +1496,7 @@ if let manifest = try? String(contentsOfFile: (rootDir as NSString).appendingPat
 // is spawned WITHOUT --workspace (no re-discovery recursion). The candor-ts `--workspace` analog.
 var workspaceDepsDir: String? = nil
 if wantWorkspace {
-    let selfPath = CommandLine.arguments[0]
+    let selfURL = candorSelfExecutableURL()
     let depsDir = (rootDir as NSString).appendingPathComponent(".candor/deps")
     try? fm.createDirectory(atPath: depsDir, withIntermediateDirectories: true)
     // Local path-deps, through the SAME parser everything else uses. What stood here was a line regex
@@ -1542,8 +1574,13 @@ if wantWorkspace {
         for _ in 0..<maxRounds {
             var changed = false
             for dp in depPaths {
+                guard let selfURL else {
+                    failures[dp] = "could not be spawned (this engine's own executable path is unknown, and "
+                        + "a bare argv[0] would resolve against the current directory)"
+                    continue
+                }
                 let proc = Process()
-                proc.executableURL = URL(fileURLWithPath: selfPath)
+                proc.executableURL = selfURL
                 proc.arguments = [dp, "--json"]
                 Env.applyChildEnvironment(proc, adding: ["CANDOR_WORKSPACE_CHAIN": "1", "CANDOR_DEPS": depsDir])
                 let pipe = Pipe(), errPipe = Pipe()
@@ -2475,12 +2512,11 @@ if peekListPath == nil, let pp = policyPath {
                     .write(to: listURL, atomically: true, encoding: .utf8)
                 try sourcePaths.joined(separator: "\n").write(to: contextURL, atomically: true, encoding: .utf8)
                 let child = Process()
-                // `Bundle.main.executablePath` FIRST, argv[0] only as the fallback. argv[0] is what the
-                // `--workspace` spawn beside this uses, and it is a relative name (`candor-swift`, no slash)
-                // for every PATH-invoked run — which is how the tool is actually installed. That spawn fails
-                // loudly per dep; a peek failing there would go quiet, so it takes the absolute answer where
-                // one exists.
-                child.executableURL = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0])
+                // `candorSelfExecutableURL`, the ONE answer shared with the `--workspace` spawn: never a bare
+                // argv[0], which resolves against the current directory (often the scanned tree). Unknown
+                // throws, and the catch below reports the peek as not run.
+                guard let selfURL = candorSelfExecutableURL() else { throw SelfExecutableUnknown() }
+                child.executableURL = selfURL
                 child.arguments = [target, "--peek-excluded", listURL.path,
                                     "--peek-context", contextURL.path, "--json"]
                 let pipe = Pipe()

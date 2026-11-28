@@ -275,10 +275,10 @@ final class SwiftPMPlatformPrunedProcessTests: XCTestCase {
 /// wholly inside `#if os(visionOS)` calling a helper in ANOTHER, in-scope file that performs `Fs` — the
 /// unscoped control caught it (`AS-EFF-006`, exit 1) and `--target` answered `policy ✓` at exit 0.
 ///
-/// Fixed by asking SwiftPM ITSELF (`swift package dump-package`) whenever a `Package@swift-*.swift` file
-/// exists at all — SwiftPM's own manifest loader is the one sound authority for which file governs and
-/// what it declares, since that depends on the toolchain actually invoking the build and not on anything
-/// a structural parse of one file can see. A structural read of the base manifest continues, UNCHANGED,
+/// First fixed by asking SwiftPM (`swift package dump-package`), which EXECUTES the manifest (SOUNDNESS
+/// R2065); now fixed by the UNION over every candidate manifest read as data. Which candidate governs
+/// depends on the toolchain that builds, which no read of the files can know, so the answer must hold for
+/// all of them. A structural read of the base manifest continues, UNCHANGED,
 /// whenever no overlay exists (the whole `SwiftPMPlatformPrunedProcessTests` suite above).
 final class SwiftPMVersionSpecificManifestProcessTests: XCTestCase {
 
@@ -390,10 +390,13 @@ final class SwiftPMVersionSpecificManifestProcessTests: XCTestCase {
         XCTAssertTrue(fns.contains("doVisionStuff"), "\(fns)")
     }
 
-    /// THE VERSION-MANIFEST CONTROL: an overlay that NARROWS the platform set (the base declares iOS, the
-    /// overlay does not) must ALSO be read correctly — code the overlay drops must be pruned+peeked, not
-    /// kept live because the wider base manifest still declares it.
-    func testAnOverlayThatNarrowsThePlatformSetPrunesWhatItDrops() throws {
+    /// THE VERSION-MANIFEST CONTROL, SINCE R2065: an overlay that NARROWS the platform set (the base
+    /// declares iOS, the overlay does not) no longer prunes the iOS code. Which candidate governs is the
+    /// BUILDING toolchain's choice — one older than the overlay builds from the base, where iOS is live —
+    /// and without executing the manifests (R2065) the sound read is the UNION. So the function is live
+    /// and the real `deny Fs` gate fires (exit 1): over-charge relative to a new toolchain, never a miss.
+    /// This used to read 2 (pruned + peeked) from `swift package dump-package`, i.e. from RUNNING the tree.
+    func testAnOverlayThatNarrowsThePlatformSetKeepsWhatTheBaseStillDeclares() throws {
         let bin = try ProcessHarness.binaryURL(for: Self.self)
         let iosOnly = """
         import Foundation
@@ -411,25 +414,44 @@ final class SwiftPMVersionSpecificManifestProcessTests: XCTestCase {
         try "deny Fs\n".write(to: policy, atomically: true, encoding: .utf8)
         let r = try ProcessHarness.run(bin, [root.path, "--target", "MyLib", "--json", "--policy", policy.path],
                                        cwd: root)
-        XCTAssertEqual(r.code, 2, "the overlay drops iOS — this function is provably dead under it, so a "
-                       + "peeked violation must be INCOMPLETE, never a live pass or a false violation: \(r.err)")
+        XCTAssertEqual(r.code, 1, "the base still declares iOS, so a pre-overlay toolchain ships this: \(r.err)")
+        let d = try doc(r.out)
+        let ex = (d["excluded"] as? [[String: Any]] ?? [])
+        XCTAssertNil(ex.first { $0["class"] as? String == "platform-pruned" }, "\(ex)")
+        let fns = (d["functions"] as? [[String: Any]] ?? []).compactMap { $0["fn"] as? String }
+        XCTAssertTrue(fns.contains("iosOnlyThing"), "\(fns)")
+    }
+
+    /// …AND THE UNION STILL PRUNES what NO candidate declares: base `[.macOS, .iOS]`, overlay `[.macOS]`,
+    /// a watchOS-only file. It is dead under every toolchain's choice, so it is pruned + peeked (exit 2
+    /// under a `deny Fs` it would violate), exactly as with no overlay at all. Without this the union
+    /// change could have silently become "never prune when an overlay exists".
+    func testTheUnionStillPrunesAPlatformNoCandidateDeclares() throws {
+        let bin = try ProcessHarness.binaryURL(for: Self.self)
+        let root = try makePlatformPackage(platforms: "[.macOS(.v13), .iOS(.v16)]",
+                                           files: ["Always.swift": alwaysHere, "WatchOnly.swift": watchOnly])
+        try writeOverlay(root, platforms: "[.macOS(.v13)]")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let policy = root.appendingPathComponent("fs.policy")
+        try "deny Fs\n".write(to: policy, atomically: true, encoding: .utf8)
+        let r = try ProcessHarness.run(bin, [root.path, "--target", "MyLib", "--json", "--policy", policy.path],
+                                       cwd: root)
+        XCTAssertEqual(r.code, 2, "dead under every candidate — pruned and peeked, INCOMPLETE: \(r.err)")
         let d = try doc(r.out)
         let ex = try XCTUnwrap(d["excluded"] as? [[String: Any]], r.out)
         let pruned = try XCTUnwrap(ex.first { $0["class"] as? String == "platform-pruned" }, "\(ex)")
         XCTAssertEqual(pruned["peeked"] as? Bool, true)
-        let oos = try XCTUnwrap(d["outOfScope"] as? [[String: Any]], r.out)
-        XCTAssertEqual(oos.first?["fn"] as? String, "iosOnlyThing")
     }
 
-    /// FAIL CLOSED: an overlay that EXISTS but cannot be EXECUTED (SwiftPM itself refuses it) must prune
+    /// FAIL CLOSED: an overlay whose `platforms:` cannot be READ (it would not even compile) must prune
     /// NOTHING, exactly the existing "cannot be proven" rule for an unreadable `platforms:` — never a
     /// guess that falls back to trusting the base manifest alone, which is the exact defect this fixes.
     func testAnOverlayThatFailsToExecuteMeansNoPruning() throws {
         let bin = try ProcessHarness.binaryURL(for: Self.self)
         let root = try makePlatformPackage(platforms: "[.macOS(.v13)]",
                                            files: ["Always.swift": alwaysHere, "WatchOnly.swift": watchOnly])
-        // A syntactically-valid-enough-to-select, semantically-broken overlay: SwiftPM selects it (its
-        // declared tools-version is within range) but fails to EXECUTE it, so `dump-package` exits non-zero.
+        // A semantically-broken overlay: its `platforms:` is not a readable literal list, so the union over
+        // candidates is nil and nothing is pruned (R2065: it is read as data, never executed).
         try """
         // swift-tools-version:6.0
         import PackageDescription

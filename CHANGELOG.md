@@ -10,6 +10,14 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+- SOUNDNESS R2065: a scan no longer executes anything from the scanned tree. `--target` over a package with a
+  `Package@swift-*.swift`, and the Xcode resolver (both `--target` and the whole-repo module-identity pass) over a local
+  package whose manifest builds its products in code, used to run `swift package dump-package`, which compiles and runs the
+  manifest. The `--target` platform read now takes the union of every candidate manifest's declared platforms, read as
+  data; an overlay that narrows the platform set no longer prunes what the base still declares. The programmatic-manifest
+  case now refuses (exit 2 on `--target`, a disclosed skipped target on a whole-repo scan) until the zero-execution manifest
+  reader exists. Separately, `--workspace` invoked by bare name through PATH ran a file named `candor-swift` from the
+  current directory; the engine now spawns itself by its loader-reported absolute path.
 - New weekly (and dispatchable) `index-diff` workflow: builds this engine, then runs the umbrella's
   `bin/swift-index-diff.py --selftest` and its pinned 17-package pool differential. The differential compares the callee the
   compiler's index store binds at each call site with this engine's call graph and rows. It reports disagreements, `dispatch:`

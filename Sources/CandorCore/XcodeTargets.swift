@@ -132,11 +132,13 @@ public struct XcodeScopeFS {
     public let subdirectories: (String) -> [String]
     /// Directory existence — what `targetSourceDirs` needs for the SwiftPM convention probe.
     public let directoryExists: (String) -> Bool
-    /// `swift package dump-package --package-path <dir>` as JSON text, or nil when unavailable — the
+    /// A ZERO-EXECUTION manifest reader: dump-package-shaped JSON for `<dir>`'s manifest, or nil — the
     /// FALLBACK for a package whose manifest builds its targets programmatically (WordPress constructs
     /// its Xcode-shim targets through a helper function over hoisted arrays, which no structural parse
-    /// can read without becoming an interpreter). SwiftPM itself is the one sound authority for that
-    /// shape. Injected so CandorCore never spawns a process and tests never need a toolchain.
+    /// can read). It MUST read the manifest as DATA. SOUNDNESS R2065: production used to wire this to
+    /// `swift package dump-package`, which compiles and RUNS the scanned tree's manifest; production now
+    /// passes nothing, so that shape refuses (exit 2) until the zero-execution evaluator (swift design
+    /// T1a) is plugged in here. Injected so CandorCore never spawns a process.
     public let dumpPackage: (String) -> String?
 
     public init(swiftFilesUnder: @escaping (String) -> [String]?,
@@ -263,8 +265,9 @@ public struct XcodeTargetScope {
     public let remoteProductCount: Int
     /// Dependencies living in other `.xcodeproj`s — NOT resolved, κ-disclosed.
     public let crossProjectDependencyCount: Int
-    /// Local packages whose manifest had to be read via `swift package dump-package` because it
-    /// builds targets programmatically — disclosed, since it means manifest code was executed.
+    /// Local packages whose manifest had to be read through `XcodeScopeFS.dumpPackage` because it builds
+    /// targets programmatically — disclosed, since it is a different reader from the structural parse.
+    /// Always empty in production since R2065 (no reader is wired), until T1a's evaluator lands.
     public let packagesReadViaDump: [String]
     /// The `os(…)` family this target builds for (`iOS`, `macOS`, …), when its build settings say so —
     /// nil when they don't, in which case NO platform pruning happened.
@@ -886,8 +889,8 @@ public func xcodeTargetScope(model: PbxprojModel, projectDir: String, targetName
                 product: product,
                 why: "no fully-read local package declares it, and "
                     + "\(partial.map(\.dir).joined(separator: ", ")) build(s) products/targets in code "
-                    + "the structural parser cannot follow (`swift package dump-package` was also "
-                    + "unavailable or failed), so it cannot be proved remote")
+                    + "the structural parser cannot follow, so it cannot be proved remote (candor does not "
+                    + "execute manifests, so `swift package dump-package` is not consulted)")
         }
     }
     func expand(pkgIndex: Int, product: String) throws {
@@ -896,7 +899,8 @@ public func xcodeTargetScope(model: PbxprojModel, projectDir: String, targetName
             throw XcodeScopeError.unresolvableLocalProduct(
                 product: product,
                 why: "\(pkg.dir)/Package.swift builds its products/targets in code the structural "
-                    + "parser cannot follow, and `swift package dump-package` was unavailable or failed")
+                    + "parser cannot follow; candor does not execute manifests, so `swift package "
+                    + "dump-package` is not consulted")
         }
         // The product's member targets: the declared list, else the same-name target.
         let targetNames: [String]

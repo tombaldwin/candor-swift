@@ -2277,8 +2277,9 @@ final class XcodeTargetScopeTests: XCTestCase {
     }
 
     /// **THE RESOLVER ASKED SwiftPM; THE CONSUMER RE-ASKED THE PARSER SwiftPM WAS CALLED FOR.** When the
-    /// structural manifest read is provably partial the resolver runs `swift package dump-package`,
-    /// repairs the product and target lists, and DISCLOSES that it did. That repaired answer used not to
+    /// structural manifest read is provably partial the resolver ran `swift package dump-package`
+    /// (until R2065 — it executes the manifest; that arm now refuses), repaired the product and target
+    /// lists, and DISCLOSED that it did. That repaired answer used not to
     /// leave the resolver, so `exposed(product:in:)` re-parsed `Package.swift` — returning nil for
     /// exactly those manifests, exposing nothing, and naming every module of that package a blind spot.
     ///
@@ -2330,6 +2331,15 @@ final class XcodeTargetScopeTests: XCTestCase {
             try "import Shared\nfunc extDoes() { sharedThing() }\n"
                 .write(to: root.appendingPathComponent("ExtMain.swift"), atomically: true, encoding: .utf8)
             let r = try ProcessHarness.run(bin, [root.path, "--target", "Ext", "--json"])
+            if label == "programmatic" {
+                // SOUNDNESS R2065: this arm used to be read by `swift package dump-package`, i.e. by
+                // RUNNING the tree's manifest. candor no longer executes it, and until the zero-execution
+                // evaluator (swift design T1a) exists the provably-partial read must REFUSE.
+                XCTAssertEqual(r.code, 2, "\(label): \(r.err)")
+                XCTAssertTrue(r.err.contains("candor does not execute manifests"), r.err)
+                continue
+            }
+            XCTAssertEqual(r.code, 0, "\(label): \(r.err)")
             let doc = try JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any]
             let cov = doc?["coverage"] as? [String: Any]
             let unc = ((cov?["uncovered"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }
