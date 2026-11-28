@@ -10,6 +10,8 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+## [0.44.1] — 2026-11-28
+
 - ⚠ **SOUNDNESS R2031–R2036, R2038, R2039, R2043–R2045, R2047 (the floor lane): executed silences the index-store differential
   exposed are now charged or disclosed.** One resolution: a subscript access whose labels no own subscript admits edges the
   nearest supertype subscript that does (R2034, R2043: `a["x"]` on a subclass declaring only `subscript(dynamicMember:)`). One
