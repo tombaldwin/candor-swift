@@ -50,7 +50,8 @@ REASONS=[("consent-macro-or-plugin",r"must be enabled before it can be used|is n
  ("dependency-resolution",r"could not resolve|Failed to resolve|Could not resolve package|Failed to clone|repository .* not found|authentication failed|Could not fetch|dependency.*could not be resolved|Failed to fetch"),
  ("toolchain-or-sdk",r"swift-tools-version|requires.*newer|is not available in|Unable to find a destination|not installed|deployment target|unsupported|Swift Language Version|requires macOS|requires iOS|only available in"),
  ("missing-secret-or-config",r"GoogleService-Info|\.xcconfig|Secrets|Config\.|\.plist.*(not found|No such)|API.?KEY|No such file or directory.*(plist|json|env)"),
- ("manual-setup-pods-carthage",r"Pods-|Pods/|Carthage|Podfile|pod install|No such module '(?!Foundation)[A-Za-z]+'.*"),
+ ("manual-setup-pods-carthage",r"Pods-|Pods/|Carthage/|Podfile|pod install"),
+ ("platform-framework-missing",r"no such module '(Combine|UIKit|AppKit|SwiftUI|Cocoa|CoreData|CoreLocation|Security|OSLog|CryptoKit|Network|WebKit|StoreKit|MapKit|AVFoundation|AVKit|CoreGraphics|QuartzCore|Metal|MetalKit|SpriteKit|SceneKit|ARKit|HealthKit|EventKit|Contacts|UserNotifications|CoreImage|CoreText|CoreMotion|CoreBluetooth|Photos|PhotosUI|GameKit|Accelerate|Darwin|os|XCTest)'"),
  ("compile-error",r"error: ")]
 def reason(log,timed):
     if timed: return "timeout"
@@ -72,7 +73,7 @@ elif kind=="package" and os.path.isfile(mp):
     S=os.path.join(W,"scratch")
     rc,o,e,to,dt=Z.run(["swift","package","resolve"],cwd=src,timeout=420); B["resolve"]={"rc":rc,"secs":round(dt,1),"timeout":to,"tail":(o+e)[-300:]}
     rc,o,e,to,dt=Z.run(["swift","build","-c","debug","--scratch-path",S],cwd=src,timeout=1200)
-    log=o+e; B["build"]={"rc":rc,"secs":round(dt,1),"timeout":to,"reason":None if rc==0 else reason(log,to),"errors":len(re.findall(r"error:",log)),"tail":log[-600:]}
+    log=o+e; B["build"]={"rc":rc,"secs":round(dt,1),"timeout":to,"reason":None if rc==0 else reason(log,to),"errors":len(re.findall(r"error:",log)),"first_errors":[l[:220] for l in log.splitlines() if "error:" in l][:8],"tail":log[-600:]}
     B["store_dirs"]=find_store(S)
     st=[os.path.join(S,s) for s in B["store_dirs"]]; B["store_units"]=[Z.count_store(s) for s in st]
     mods={}
@@ -120,11 +121,11 @@ elif kind=="app" and mac:
             def xb(extra):
                 return Z.run(["xcodebuild","build",cont[0],cont[1],"-scheme",pick,"-destination",dest,"-derivedDataPath",D,"CODE_SIGNING_ALLOWED=NO","COMPILER_INDEX_STORE_ENABLE=YES","ONLY_ACTIVE_ARCH=YES"]+extra,cwd=os.path.dirname(cont[1]),timeout=1500)
             rc,o,e,to,dt=xb([]); log=o+e
-            B["build"]={"rc":rc,"secs":round(dt,1),"timeout":to,"reason":None if rc==0 else reason(log,to),"errors":len(re.findall(r"error:",log)),"tail":log[-700:]}
+            B["build"]={"rc":rc,"secs":round(dt,1),"timeout":to,"reason":None if rc==0 else reason(log,to),"errors":len(re.findall(r"error:",log)),"first_errors":[l[:220] for l in log.splitlines() if "error:" in l][:8],"tail":log[-700:]}
             if rc!=0 and re.search(REASONS[0][1],log):
                 shutil.rmtree(D,ignore_errors=True)
                 rc,o,e,to,dt=xb(["-skipMacroValidation","-skipPackagePluginValidation"]); log=o+e
-                B["build_with_consent_flags"]={"rc":rc,"secs":round(dt,1),"timeout":to,"reason":None if rc==0 else reason(log,to),"errors":len(re.findall(r"error:",log)),"tail":log[-700:]}
+                B["build_with_consent_flags"]={"rc":rc,"secs":round(dt,1),"timeout":to,"reason":None if rc==0 else reason(log,to),"errors":len(re.findall(r"error:",log)),"first_errors":[l[:220] for l in log.splitlines() if "error:" in l][:8],"tail":log[-700:]}
             B["store_dirs"]=find_store(D)
             B["store_units"]=[Z.count_store(os.path.join(D,s)) for s in B["store_dirs"]]
             B["built_targets"]=sorted({os.path.basename(p)[:-6] for p in glob.glob(D+"/Build/Intermediates.noindex/**/*.build",recursive=True)})[:80]
