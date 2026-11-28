@@ -12,22 +12,28 @@ jobs:
     strategy: { fail-fast: false, matrix: { idx: [0,1,2,3,4,5,6,7,8,9,10,11,12] } }
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
       - run: python3 census/harness/run_chunk.py census/pkgs.json package mac ${{ matrix.idx }} 4 out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: mac-pkg-${{ matrix.idx }}, path: out }
+        with:
+          name: "mac-pkg-${{ matrix.idx }}"
+          path: out
   mac-apps:
     runs-on: macos-15
     timeout-minutes: 300
     strategy: { fail-fast: false, matrix: { idx: [0,1,2,3,4,5,6,7,8,9,10,11,12] } }
     steps:
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
       - run: python3 census/harness/run_chunk.py census/apps.json app mac ${{ matrix.idx }} 4 out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: mac-app-${{ matrix.idx }}, path: out }
+        with:
+          name: "mac-app-${{ matrix.idx }}"
+          path: out
   linux-packages:
     runs-on: ubuntu-latest
     container: swift:6.1
@@ -36,8 +42,11 @@ jobs:
     steps:
       - run: apt-get update -qq && apt-get install -y -qq git python3 >/dev/null
       - uses: actions/checkout@v4
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
       - run: python3 census/harness/run_chunk.py census/pkgs.json package linux ${{ matrix.idx }} 5 out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: linux-pkg-${{ matrix.idx }}, path: out }
+        with:
+          name: "linux-pkg-${{ matrix.idx }}"
+          path: out
