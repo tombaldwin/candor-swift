@@ -120,7 +120,7 @@ final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
 
     /// Scan a fixture standalone into a temp dir and return its rows by `fn`.
     func scan(_ bin: URL, _ fx: String, env: [String: String] = [:], tmp: URL) throws -> [String: [String: Any]] {
-        let out = tmp.appendingPathComponent("\(fx)-\(UUID().uuidString)")
+        let out = tmp.appendingPathComponent("\(fx.replacingOccurrences(of: "/", with: "_"))-\(UUID().uuidString)")
         let r = try ProcessHarness.runRaw(bin, [Self.fixtures.appendingPathComponent(fx).path, "--out", out.path], env: env)
         XCTAssertEqual(r.code, 0, "\(fx) scan: \(r.err)")
         let hit = try FileManager.default.contentsOfDirectory(atPath: tmp.path).first {
@@ -197,6 +197,39 @@ final class FloorSiteHedgeR2047ProcessTests: XCTestCase {
                 // with the resolution off, R2037's existential delegate is still caught by the R2047 floor arm: disclosed, not silent
                 let want = c.qual == "X4Parser.x4body" ? "Unknown" : c.main044
                 XCTAssertEqual(read, want, "\(c.fx) \(c.qual) with CANDOR_R2046_OFF=1")
+            }
+        }
+    }
+
+    /// Fable merge review round 1, Block 1 — R2046 must not type a `T!` field to the SCAN's `T` when the field's module cannot see
+    /// it. `e1`: target B imports `DepKit` (whose `Kit.m` WRITES, `Kit2.m2` is pure) and not target A (whose `Kit.m` is pure and
+    /// `Kit2.m2` WRITES). `e1x`: the same two files in a layout with no `Sources/<Target>/` segment, where no module is known.
+    /// Executed: `e1bare*`, `e2*` write; `e1rev*` are pure. Each cell must read as 0.44.0 or better on BOTH arms (standalone, and
+    /// chained to `DepKit`'s own report): a write is never ABSENT where 0.44.0 disclosed it, and a pure body never charged `Fs`.
+    func testIUOTypingKeysOnTheFieldsModuleBlock1() throws {
+        let bin = try ProcessHarness.binaryURL(for: Self.self)
+        try withTmp { tmp in
+            let depOut = tmp.appendingPathComponent("dep")
+            let d = try ProcessHarness.runRaw(bin, [Self.fixtures.appendingPathComponent("e1/DepKit").path, "--out", depOut.path])
+            XCTAssertEqual(d.code, 0, d.err)
+            let depRep = try XCTUnwrap(try FileManager.default.contentsOfDirectory(atPath: tmp.path).first {
+                $0.hasPrefix("dep.") && $0.hasSuffix(".Swift.json") && !$0.contains("callgraph") && !$0.contains("hierarchy") })
+            for fx in ["e1/app", "e1x"] {
+                for env in [[:], ["CANDOR_DEPS": tmp.appendingPathComponent(depRep).path]] {
+                    let rows = try scan(bin, fx, env: env, tmp: tmp)
+                    let arm = env.isEmpty ? "standalone" : "chained"
+                    func inf(_ q: String) -> Set<String>? { (rows[q]?["inferred"] as? [String]).map(Set.init) }
+                    // 0.44.0 disclosed these (R1896's own-field hedge): never absent, never a purity claim
+                    for q in ["H.e1bare", "H.e1bareQ", "H.e2bare", "H.e2bareQ"] {
+                        let i = inf(q) ?? []
+                        XCTAssertTrue(i.contains("Unknown") || i.contains("Fs") || !(((rows[q]?["invisible"] as? [String]) ?? []).isEmpty),
+                                      "\(fx) \(arm) \(q) writes (executed) and must stay disclosed — \(rows[q] ?? [:])")
+                    }
+                    // pure bodies: never charged the scan's own effect
+                    for q in ["H.e1rev", "H.e1revSelf"] {
+                        XCTAssertFalse(inf(q)?.contains("Fs") ?? false, "\(fx) \(arm) \(q) is pure (executed) — \(rows[q] ?? [:])")
+                    }
+                }
             }
         }
     }

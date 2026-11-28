@@ -1,0 +1,12 @@
+# Fable merge review round 1 (2026-11-28), executed: `swift build` in app/, then `Run <dir>` (Sources/Run/main.swift).
+# Target B imports DepKit and not A, so every `Kit`/`Kit2`/`Outer.View` in B is DepKit's.
+H.e1bare WRITES
+H.e1self WRITES
+H.e1bareQ WRITES
+H.e1selfQ WRITES
+H.e1rev pure
+H.e1revSelf pure
+H.e2bare WRITES
+H.e2self WRITES
+H.e2bareQ WRITES
+H.e2selfQ WRITES

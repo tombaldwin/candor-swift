@@ -505,7 +505,8 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
     // hazard this exists to close).
     var unresolvedGenericFields: [(ty: String, field: String, param: String)] = []
     var ctorPathFieldsR1896: [(ty: String, path: String, field: String, spelled: String, file: String)] = []   // SOUNDNESS R1896
-    var iuoFieldsR2046: [(ty: String, path: String, field: String, wrapped: String)] = []   // SOUNDNESS R2037 / R2046
+    var iuoFieldsR2046: [(ty: String, path: String, field: String, wrapped: String, module: String, file: String)] = []   // SOUNDNESS R2037 / R2046
+    var declaredByModuleR2046: [String: Set<String>] = [:]   // SOUNDNESS R2046 — module -> the type/protocol names its files declare
     var storedNamesR2047: Set<String> = []   // SOUNDNESS R2047 — see DeclCollector
     var staticMembersR2045: Set<String> = []   // SOUNDNESS R2045 — see DeclCollector
     /// SOUNDNESS R1896 — type key -> field -> the IMPORTED module whose qualifier the field's recorded type spells; read per use file.
@@ -1174,7 +1175,11 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
         for (t, ps) in c.typeGenericFnParams { typeGenericFnParamsAll[t, default: []].formUnion(ps) }   // R243
         unresolvedGenericFields.append(contentsOf: c.unresolvedGenericFields)
         ctorPathFieldsR1896.append(contentsOf: c.ctorPathFieldsR1896)
-        iuoFieldsR2046.append(contentsOf: c.iuoFieldsR2046)   // SOUNDNESS R2037 / R2046
+        do {   // SOUNDNESS R2037 / R2046 — each field with the MODULE of the file that declares it, and what that module declares
+            let mod = swiftModuleOf(c.file)
+            iuoFieldsR2046.append(contentsOf: c.iuoFieldsR2046.map { ($0.ty, $0.path, $0.field, $0.wrapped, mod, c.file) })
+            declaredByModuleR2046[mod, default: []].formUnion(c.declaredTypePaths.union(c.protocolPaths))   // FULL paths
+        }
         storedNamesR2047.formUnion(c.storedNamesR2047)   // SOUNDNESS R2047
         staticMembersR2045.formUnion(c.staticMembersR2045)   // SOUNDNESS R2045
     }
@@ -2795,17 +2800,41 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
     // spelling the same answer. Only a type or protocol this scan DECLARES: a platform `UIImageView!` stays as R534 left it.
     // NON-ADDITIVE (the guessed-owner edge and the R1896 own-field hedge it replaces go away), so `CANDOR_R2046_OFF=1`
     // restores the release's untyped field.
+    //
+    // KEYED ON THE FIELD'S OWN MODULE (Fable merge review round 1, Block 1). A simple-name test ("the scan declares a `Kit`")
+    // typed `var k: Kit!` in a target that does not import the scan's `Kit` but does import a dependency's — the R1931 B1
+    // collision one field-kind over — and `var kq: DepKit.Kit!`, where the author NAMED the dependency: an executed write lost
+    // R1896's own-field hedge and a pure body was charged the scan's effect. Swift's lookup answers a name from the file's OWN
+    // module before any import, so the field is typed only when the module of the file that declares it declares the name (a
+    // dotted spelling: declares its FIRST segment, so `Outer.View` is this module's `Outer` and a module qualifier never is).
+    // Anything else keeps the release's untyped field, where R1896's hedge and the R2047 floor arm disclose it.
     if !Env.on("CANDOR_R2046_OFF") {
-        let protos = Set(protocolMethods.keys)
-        for (ty, path, field, w) in iuoFieldsR2046 {
-            let leaf = String(w.split(separator: ".").last ?? Substring(w))
-            // DECLARED here, not merely extended: an extended platform or dependency type (`extension VariableDeclSyntax`, a
-            // `WKInterfaceImage!` outlet under `extension WKInterfaceImage: KingfisherCompatible`) is R534's population (measured on
-            // the pool: typing those moved dependency-joined rows, which is a separate resolution with its own pricing).
-            guard declaredTypes.contains(w) || protos.contains(w) || (w.contains(".") && declaredTypes.contains(leaf)) else { continue }
+        // how many scan declarations bear each leaf, over every module (the unknown-layout guard below)
+        var leafCountR2046: [String: Int] = [:]
+        for ps in declaredByModuleR2046.values { for p in ps { leafCountR2046[String(p.split(separator: ".").last ?? ""), default: 0] += 1 } }
+        for (ty, path, field, w, mod, file) in iuoFieldsR2046 {
+            let own = declaredByModuleR2046[mod] ?? []
+            // NO MODULE KNOWN (a layout outside `Sources/<Target>/`: an Xcode tree, a flat directory): every file reads as one module,
+            // so "this module declares it" proves nothing. Typed only when the scan declares the leaf ONCE and the file imports no
+            // module a dependency could supply another of that name from (platform modules and the scan's own targets only).
+            if mod.isEmpty {
+                let leaf = String(w.split(separator: ".").last ?? Substring(w))
+                let rel = file.split(separator: ":").first.map(String.init) ?? file
+                let ownMods = (importableByFile[rel] ?? []).union(ownTargetsByFile[rel] ?? [])
+                let foreign = (fileImports[file] ?? fileImports[rel] ?? []).filter { !PLATFORM_MODULES.contains($0) && !ownMods.contains($0) }
+                guard leafCountR2046[leaf] == 1, foreign.isEmpty else { continue }
+            }
+            // The spelling names a DECLARATION of this module as Swift's lexical lookup would find it: the full path, or the
+            // path under one of the field's enclosing types (`Outer.View` written inside `Outer`). A nested-only scan type does not
+            // answer a bare spelling written outside its parent (R1931 B2), and a module qualifier is never a type path here.
+            // DECLARED here, not merely extended: an extended platform type (`extension WKInterfaceImage`) is R534's population.
+            let scopes = path.split(separator: ".").map(String.init)
+            // innermost enclosing scope first, as lexical lookup does; the bare path last
+            let candidates = (0..<scopes.count).reversed().map { n in (scopes[0...n] + [w]).joined(separator: ".") } + [w]
+            guard let typed = candidates.first(where: { own.contains($0) }) else { continue }
             for k in Set([ty, path]) where fields[k]?[field] != nil && fields[k]?[field]?.name == nil {
-                fields[k, default: [:]][field] = (w, false)
-                if CallCollector.veinBProbe { FileHandle.standardError.write("VBHIT\tR2046\t\(k).\(field) -> \(w)\n".data(using: .utf8)!) }
+                fields[k, default: [:]][field] = (typed, false)
+                if CallCollector.veinBProbe { FileHandle.standardError.write("VBHIT\tR2046\t\(k).\(field) -> \(typed)\n".data(using: .utf8)!) }
             }
         }
     }
