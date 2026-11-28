@@ -10,6 +10,12 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+- New weekly (and dispatchable) `index-diff` workflow: builds this engine, then runs the umbrella's
+  `bin/swift-index-diff.py --selftest` and its pinned 17-package pool differential. The differential compares the callee the
+  compiler's index store binds at each call site with this engine's call graph and rows. It reports disagreements, `dispatch:`
+  hedges the store resolves or contradicts, and unhedged first-hop effect losses as an artifact. It is a report, not a gate:
+  only a failing selftest turns it red. It needs the umbrella's `main` to carry the tool.
+
 ## [0.44.0] — 2026-11-28
 
 - **Declares spec ⟨0.44⟩** (SPEC §4 `dispatchesOn` clarification; no behaviour change for it). Docs and the floor pin name 0.44.

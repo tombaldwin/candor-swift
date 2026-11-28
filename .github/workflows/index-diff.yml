@@ -1,0 +1,69 @@
+# THE COMPILER-INDEX DIFFERENTIAL — the hand resolver diffed against the compiler, weekly.
+#
+# The typer strategy review (2026-11-28) adopted ONE thing now: an index-store oracle as the TEST instrument the
+# hand resolver is measured against, with no product change. `swift build` writes the compiler's index store; the
+# umbrella's `bin/swift-index-diff.py` reads it through libIndexStore and compares, per call site, the callee the
+# compiler bound with candor-swift's call-graph sidecar and report rows: (A) sites both resolve but to different
+# callees, (B) `dispatch:T.m` hedges the store resolves or contradicts, (C) first-hop concrete effects a caller
+# row lacks with no Unknown and no invisible (candidate silent under-reports). Its first run found R2031–R2039.
+#
+# REPORT, NOT A GATE. A finding here is a LEAD to execute, never a red X: the differential is name-level and one
+# build sees one configuration (inactive `#if` arms candor reads are invisible to the store). The job goes red only
+# when the INSTRUMENT is broken: `--selftest` failing means the comparator could not fire on its own seeds, and then
+# a clean weekly table would be meaningless.
+#
+# Budget, measured 2026-11-28 on an M-series Mac with Swift 6.4: the 17-package pool builds in 4–93 s each (~6 min
+# total, SwiftLint the largest), plus the candor-swift release build. macOS runners are slower and the pool needs
+# network for dependency resolution, hence 120 min. One build at a time, `.build` deleted after each package.
+#
+# STORE LOCATION depends on the SwiftPM build system, which is why the tool searches rather than assumes: the
+# swift-build backend (SwiftPM 6.4 default) writes `.build/out/v5`; the native backend writes
+# `.build/<triple>/debug/index/store`. Neither indexes a `-c release` build by default, so this job builds debug.
+name: index-diff
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'comma-separated pool names (empty = the whole pinned pool)'
+        required: false
+        default: ''
+  schedule:
+    - cron: '23 4 * * 2'   # weekly (Tue 04:23 UTC)
+
+concurrency:
+  group: index-diff-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  index-diff:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+      - name: Umbrella (the differential lives in tombaldwin/candor bin/)
+        run: git clone --depth 1 https://github.com/tombaldwin/candor ../candor
+      - name: Release build of candor-swift (the arm under test)
+        run: swift build -c release
+      - name: Selftest — the comparator must fire on its seeds before any table is read
+        # Layer 1 mutates a synthetic candor arm built from the fixture's own store (seeded disagreement, seeded
+        # silent drop, seeded contradicted and closable dispatch reasons, clean pair); layer 2 runs this engine
+        # on the same fixture. A SEED-STALE line means the engine fixed a seed (R2031/R2034/R2001): replace it.
+        run: python3 -I ../candor/bin/swift-index-diff.py --selftest --candor "$PWD/.build/release/candor-swift"
+      - name: Pool differential (report only)
+        run: |
+          set -uo pipefail
+          ONLY="${{ github.event.inputs.only }}"
+          python3 -I ../candor/bin/swift-index-diff.py pool --work "$RUNNER_TEMP/idx-work" --out "$RUNNER_TEMP/idx-out" \
+            --candor "$PWD/.build/release/candor-swift" ${ONLY:+--only "$ONLY"} || echo "::warning::some pool package was not a measurement (see SUMMARY.txt and meta.json)"
+          cat "$RUNNER_TEMP/idx-out/SUMMARY.txt" || true
+      - name: Upload the differential
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-index-diff
+          path: |
+            ${{ runner.temp }}/idx-out/SUMMARY.txt
+            ${{ runner.temp }}/idx-out/*/diff.txt
+            ${{ runner.temp }}/idx-out/*/diff.json
+            ${{ runner.temp }}/idx-out/*/meta.json
+          if-no-files-found: warn
