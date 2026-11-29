@@ -54,8 +54,8 @@ public func runToolchain(_ argv: [String], extraEnv: [String: String] = [:], inh
     p.environment = env
     let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("candor-typer-\(UUID().uuidString).out")
     let errURL = FileManager.default.temporaryDirectory.appendingPathComponent("candor-typer-\(UUID().uuidString).err")
-    FileManager.default.createFile(atPath: outURL.path, contents: nil)
-    FileManager.default.createFile(atPath: errURL.path, contents: nil)
+    _ = FileManager.default.createFile(atPath: outURL.path, contents: nil)
+    _ = FileManager.default.createFile(atPath: errURL.path, contents: nil)
     defer { try? FileManager.default.removeItem(at: outURL); try? FileManager.default.removeItem(at: errURL) }
     guard let outH = try? FileHandle(forWritingTo: outURL), let errH = try? FileHandle(forWritingTo: errURL) else {
         throw ToolchainProcessError.launchFailed(exe, "temporary output files")

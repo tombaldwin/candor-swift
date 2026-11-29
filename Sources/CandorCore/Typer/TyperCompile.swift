@@ -130,7 +130,9 @@ public final class TyperCompiler {
         if let pd = tc.platformDir {
             a += ["-F", pd + "/Developer/Library/Frameworks", "-I", pd + "/Developer/usr/lib"]
         }
-        if m.targetType != "executable" || !m.sources.contains(where: { ($0 as NSString).lastPathComponent == "main.swift" }) {
+        // SwiftPM compiles a target with a `main.swift` as an executable whatever factory declared it (dump-package
+        // says `regular`, `swift build -v` passes no `-parse-as-library`: measured on PackageConfig's ExampleMain).
+        if m.targetType == "test" || !m.sources.contains(where: { ($0 as NSString).lastPathComponent == "main.swift" }) {
             a.append("-parse-as-library")
         }
         // Clang and system-library modules this module reaches (transitively): their module maps and headers.
@@ -239,25 +241,45 @@ public final class TyperCompiler {
                 // enum gives 13 occurrences under `-typecheck` and 15 under `-c` / `-emit-silgen`, and `swift build`
                 // (which runs `-c`) records the 15. SILGen without LLVM keeps the cost below a codegen build.
                 let tArgs = Array(common.prefix(1)) + ["-emit-silgen", "-index-store-path", staging, "-index-ignore-system-modules"] + Array(common.dropFirst())
-                var tjobs = try driverJobs(tArgs)
-                var traces: [String] = emitTraces
-                for (i, j) in tjobs.enumerated() {
-                    if case .refused(let why) = verifyFrontendJob(j, toolchain: tc) { throw TyperCompileRefusal(why) }
-                    // The SIL text is not wanted; the driver sends it to stdout.
-                    if let oi = j.firstIndex(of: "-o"), oi + 1 < j.count, j[oi + 1] == "-" { tjobs[i][oi + 1] = "/dev/null" }
-                    guard let pi = j.firstIndex(of: "-primary-file"), pi + 1 < j.count else { continue }
-                    // SHORT and unique: the unit's file name is derived from this path, and a long one fails to write
+                let djobs = try driverJobs(tArgs)
+                for j in djobs { if case .refused(let why) = verifyFrontendJob(j, toolchain: tc) { throw TyperCompileRefusal(why) } }
+                // ONE frontend job with EVERY file as a primary, each given its own `-o /dev/null` and its own
+                // `-index-unit-output-path` (so each file still gets its own unit). Not the driver's one-job-per-file
+                // shape: the index content of a file depends on which other files share its frontend job — measured,
+                // an inherited conformance's implicit witness (`overrideOf` at a subclass declaration) is recorded
+                // only when the file that converts the subclass to the protocol is in the same job. `swift build`'s
+                // batch mode therefore makes its store depend on the batch partition (on the CPU count); all files in
+                // one job is the maximal, partition-independent answer.
+                let tjobs: [[String]]
+                do {
+                    let fileSet = Set(files)
+                    guard let template = djobs.first(where: { $0.contains("-primary-file") }) else {
+                        throw TyperCompileRefusal("typer-failed: the driver planned no per-file job")
+                    }
+                    var base: [String] = []
+                    var k = 0
+                    while k < template.count {
+                        let a = template[k]
+                        if a == "-primary-file" || a == "-o" { k += 2; continue }
+                        if fileSet.contains(a) { k += 1; continue }
+                        base.append(a); k += 1
+                    }
+                    if djobs.filter({ $0.contains("-primary-file") }).count != files.count {
+                        throw TyperCompileRefusal("typer-failed: the driver planned \(djobs.count) job(s) for \(files.count) file(s)")
+                    }
+                    var job = base
+                    for f in files { job += ["-primary-file", f] }
+                    for _ in files { job += ["-o", "/dev/null"] }
+                    // SHORT and unique: a unit's file name is derived from this path, and a long one fails to write
                     // ("writing index unit file: failed to create temporary file", measured on deep cache paths).
-                    let base = (j[pi + 1] as NSString).lastPathComponent
-                    let tr = "\(traceDir)/\(i).json"
-                    traces.append(tr)
-                    tjobs[i] += ["-index-unit-output-path", "/candor-typer/\(c99name(m.package))/\(m.name)/\(i)-\(base).o",
-                                 "-emit-loaded-module-trace-path", tr]
+                    for (i, f) in files.enumerated() {
+                        job += ["-index-unit-output-path", "/candor-typer/\(c99name(m.package))/\(m.name)/\(i)-\((f as NSString).lastPathComponent).o"]
+                    }
+                    job += ["-emit-loaded-module-trace-path", "\(traceDir)/index.json"]
+                    if case .refused(let why) = verifyFrontendJob(job, toolchain: tc) { throw TyperCompileRefusal(why) }
+                    tjobs = [job]
                 }
-                let primaries = tjobs.filter { $0.contains("-primary-file") }.count
-                if primaries != files.count {
-                    throw TyperCompileRefusal("typer-failed: the driver planned \(primaries) primary job(s) for \(files.count) file(s)")
-                }
+                let traces: [String] = emitTraces + ["\(traceDir)/index.json"]
                 let tcol = runJobs(tjobs, timeout: 900)
                 var typeErrors = 0
                 for (_, r) in tcol.results.sorted(by: { $0.key < $1.key }) {
@@ -322,10 +344,11 @@ public func filesWithoutUnit(store: String, files: [String]) -> [String] {
     let fm = FileManager.default
     let udir = (store as NSString).appendingPathComponent("v5/units")
     let units = ((try? fm.contentsOfDirectory(atPath: udir)) ?? []).compactMap { fm.contents(atPath: (udir as NSString).appendingPathComponent($0)) }
+    // Basename only: a module's files have unique basenames (the compiler rejects a duplicate), and a unit may record
+    // its main file relative to the job's working directory, so a directory test is not reliable.
     return files.filter { f in
         let base = Data(((f as NSString).lastPathComponent + "-").utf8)
-        let dirs = [f, realPath(f) ?? f].map { Data((($0 as NSString).deletingLastPathComponent).utf8) }
-        return !units.contains { u in u.range(of: base) != nil && dirs.contains { u.range(of: $0) != nil } }
+        return !units.contains { u in u.range(of: base) != nil }
     }
 }
 
