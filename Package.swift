@@ -22,6 +22,9 @@ let package = Package(
                 // documents at length why the regex form is fragile (it takes the first `name:` in the
                 // file, which is very often a target's, not the package's).
                 .product(name: "SwiftParser", package: "swift-syntax"),
+                // The Package.swift-as-data evaluator (Sources/CandorCore/Typer) folds operators before it reads
+                // an expression: SwiftParser leaves `a + b ?? c` as an unfolded sequence.
+                .product(name: "SwiftOperators", package: "swift-syntax"),
             ],
             swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),

@@ -10,6 +10,17 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+- **Typer lane T1a (SPEC §2.3 ⟨0.45⟩ DRAFT S-A/S-F/S-G): the zero-execution SwiftPM planner, as experimental `typer-manifest`,
+  `typer-plan` and `typer-index` subcommands. No report change: the scan and its output are byte-identical.**
+  `Package.swift` is read as DATA by an evaluator with S-G's four properties (no observation primitive, termination by
+  construction, output confinement, refuse rather than approximate); versions come only from `Package.resolved` and
+  checkouts whose revision (read from git metadata as files) equals the pin, else `untyped:dependency-mismatched`;
+  dependency sources are fetched anonymously over https at the pin (no hooks, credentials, ssh, `ext::`, LFS or
+  submodules). Each module is type-checked and indexed through the toolchain's DRIVER (`-driver-print-jobs`), every job
+  verified to load nothing outside the toolchain/SDK, one index unit per file, with an import-path self-check against
+  SDK shadowing. `tools/typer/` holds the planner differential (an instrument for ephemeral runners: `dump-package` and
+  `swift build` run only there) and `.github/workflows/typer-planner-diff.yml` runs it.
+
 ## [0.44.1] — 2026-11-28
 
 - ⚠ **SOUNDNESS R2031–R2036, R2038, R2039, R2043–R2045, R2047 (the floor lane): executed silences the index-store differential

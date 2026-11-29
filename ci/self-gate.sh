@@ -49,8 +49,26 @@ trap 'rm -rf "$WS"' EXIT
 # The SOURCE RATCHET below is what covers that gap. It is cruder than the unit check — it counts call
 # sites rather than reasoning about reachability — but it is the only thing here that can see a
 # `Process()` inside a bare `if` at file scope.
+#
+# The ZERO-EXECUTION TYPER (lane T1a, SPEC §2.3 ⟨0.45⟩ DRAFT; experimental `typer-*` subcommands only, never the scan)
+# adds ONE spawn site, `runToolchain` in Sources/CandorCore/Typer/ToolchainProcess.swift, and every unit below reaches it.
+# What it runs is the OPERATOR's toolchain (`xcrun`, `swiftc`, the driver's `swift-frontend` jobs, each verified so that
+# every loadable resolves inside the toolchain or SDK) and `git` for the anonymous https fetch of a dependency at its
+# lock pin (hook-free, credential-free, ext::/ssh/file refused before git sees the URL). Nothing from the scanned tree is
+# ever an executable, and no tool runs with the tree as its working directory. That fetch is the engine's one route to
+# the network: `deny Net` below holds because it is a subprocess, so it is declared here rather than hidden by that.
 DECLARED_SPAWN="<main>
-runRounds"
+runRounds
+runToolchain
+discoverTyperToolchain
+obtainSource
+TyperPlanner.loadGraph
+TyperPlanner.plan
+TyperCompiler.compileAll
+TyperCompiler.driverJobs
+TyperCompiler.runJobs
+runTyperCLI
+runTyperPlanCLI"
 
 "$BIN" "$ROOT/Sources" --out "$WS/self" --policy "$ROOT/.candor/policy" > "$WS/scan.log" 2>&1
 gate_rc=$?
@@ -98,7 +116,9 @@ spawn_rc=$?
 # second pass over Tests/ would need no spawn at all and would be a second opinion, which is exactly what
 # rung 2 forbids. This ratchet is the reason that trade got stated instead of assumed.
 # R2065: 3 -> 2. `dumpSwiftPackageJSON` (the `swift package dump-package` spawn) is gone.
-EXPECTED_SPAWN_SITES="Sources/candor-swift/main.swift:2"
+# T1a: 2 -> 3. `runToolchain` (Sources/CandorCore/Typer/ToolchainProcess.swift) is the typer's single spawn helper.
+EXPECTED_SPAWN_SITES="Sources/CandorCore/Typer/ToolchainProcess.swift:1
+Sources/candor-swift/main.swift:2"
 # Comment TAILS, not just comment lines: `case "Exec": … // path arg (Process() ctor` in Classifier.swift
 # is a documentation reference on a code line, and a leading-`//` filter counted it as a spawn site.
 actual_sites="$(grep -rn 'Process()' "$ROOT/Sources" 2>/dev/null \
@@ -115,7 +135,7 @@ if [ "$actual_sites" != "$(printf '%s' "$EXPECTED_SPAWN_SITES" | sort)" ]; then
 fi
 
 if [ "$gate_rc" -eq 0 ] && [ "$spawn_rc" -eq 0 ] && [ "$src_rc" -eq 0 ]; then
-  echo "self-gate: OK — candor-swift reaches no Net/Db, and spawns a process only where it declares it does"
+  echo "self-gate: OK — candor-swift reaches no Net/Db directly, and spawns a process only where it declares it does"
   exit 0
 fi
 # Exit 2 is NOT a violation — it is the ⟨0.21⟩ fail-closed "could not evaluate" verdict (unanalyzable sources),

@@ -169,6 +169,11 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "privacy-manife
 if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "gate" {
     runGateReportCLI(CommandLine.arguments)
 }
+// EXPERIMENTAL (typer lane T1a, SPEC §2.3 ⟨0.45⟩ DRAFT): the zero-execution SwiftPM planner — `typer-manifest`,
+// `typer-plan`, `typer-index` (TyperCLI.swift). Separate subcommands, so the scan below and its report are untouched.
+if CommandLine.arguments.count >= 2, CommandLine.arguments[1].hasPrefix("typer-") {
+    runTyperCLI(CommandLine.arguments)
+}
 
 var target = "."
 var sawPositional = false

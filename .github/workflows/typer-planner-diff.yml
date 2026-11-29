@@ -1,0 +1,54 @@
+# THE T1a PLANNER DIFFERENTIAL — candor-swift's zero-execution SwiftPM planner against SwiftPM itself, on an
+# EPHEMERAL runner. SPEC §2.3 ⟨0.45⟩ DRAFT (S-G): candor never executes the scanned tree's code, so the product reads
+# Package.swift as data and compiles through the toolchain's driver; SwiftPM (`dump-package`, `resolve`, `build`) runs
+# HERE ONLY, as the instrument, on throwaway clones of a pinned pool. Two halves:
+#   plan:  candor's evaluated manifest == `swift package dump-package`, per target (GATES: an in-subset plan that
+#          differs is an evaluator that approximated instead of refusing);
+#   store: candor's index store == `swift build`'s, per module, on (file, line, col, USR, roles, rel) at the same lock
+#          (REPORT: every difference is a lead to classify).
+# plus the T1a seed fixtures and subset coverage over every manifest file read.
+name: typer-planner-diff
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'comma-separated pool names (empty = the whole pinned pool)'
+        required: false
+        default: ''
+  push:
+    branches: ['lane/**']
+    paths: ['Sources/CandorCore/Typer/**', 'tools/typer/**', 'Tests/Fixtures/TyperSeeds/**', '.github/workflows/typer-planner-diff.yml']
+  schedule:
+    - cron: '41 5 * * 3'   # weekly (Wed 05:41 UTC)
+
+concurrency:
+  group: typer-planner-diff-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  planner-diff:
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v6
+      - name: Umbrella (the libIndexStore reader, bin/swift_indexstore.py)
+        run: git clone --depth 1 https://github.com/tombaldwin/candor ../candor
+      - name: Build candor-swift (the arm under test)
+        run: swift build -c release
+      - name: Planner differential
+        run: |
+          set -uo pipefail
+          swift --version
+          bash tools/typer/ci-differential.sh "$PWD/.build/release/candor-swift" "$PWD/../candor" "$RUNNER_TEMP/typer" "${{ github.event.inputs.only }}"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: typer-planner-diff
+          path: |
+            ${{ runner.temp }}/typer/out/**/SUMMARY.tsv
+            ${{ runner.temp }}/typer/out/**/plan.txt
+            ${{ runner.temp }}/typer/out/**/store.txt
+            ${{ runner.temp }}/typer/out/**/typer.json
+            ${{ runner.temp }}/typer/out/coverage.txt
+          if-no-files-found: warn

@@ -8,6 +8,11 @@
 # resolution and SwiftPM `--target` platform pruning across a version-specific manifest (b6d3bf3). Those
 # are the feature, not a hidden effect.
 #
+# The experimental zero-execution typer (`typer-*` subcommands, Sources/CandorCore/Typer) adds one more subprocess
+# helper, `runToolchain`: it runs the operator's Swift toolchain and, for a dependency pinned in the scanned tree's
+# lock, `git` over anonymous https. That fetch DOES reach the network — through a subprocess, which is why `deny Net`
+# still holds; ci/self-gate.sh declares it by unit so it cannot widen unnoticed. The scan itself fetches nothing.
+#
 # A prefix deny cannot say "deny Exec everywhere except main.swift", so `ci/self-gate.sh` proves the
 # two halves separately (candor-java and candor-ts split the same problem the same way):
 #   (1) the WHOLE engine under THIS policy — no Net, no Db, with no file excluded;
