@@ -462,6 +462,27 @@ public final class TyperPlanner {
         if let rm = pkgs[rootId]!.model {
             for t in rm.targets where opts.includeTests || t.type != "test" { wanted.append((rootId, t.name)) }
         }
+        // Packages the wanted targets can reach through product dependencies (every condition taken as true, the
+        // over-approximation): an UNREAD one among them may enable traits; one nothing reaches (a declared dependency
+        // no used product needs, which SwiftPM does not even pin) cannot.
+        var reachableUnread: [String] = []
+        do {
+            var seenPkgs = Set<String>([rootId]), work: [(String, String)] = wanted, seenT = Set<String>()
+            while let (pid, tn) = work.popLast() {
+                guard seenT.insert("\(pid)/\(tn)").inserted, let pm = pkgs[pid]?.model, let t = pm.targets.first(where: { $0.name == tn }) else { continue }
+                for d in t.dependencies {
+                    switch d.kind {
+                    case .target: work.append((pid, d.name))
+                    case .byName, .product:
+                        if d.kind == .byName, pm.targets.contains(where: { $0.name == d.name }) { work.append((pid, d.name)); continue }
+                        let qid = d.kind == .product ? depPackageId(d.package ?? d.name, from: pid) : productTargets(d.name, in: nil)?.0
+                        guard let q = qid else { continue }
+                        if seenPkgs.insert(q).inserted, pkgs[q]?.failure != nil { reachableUnread.append(q) }
+                        if let (_, ts) = productTargets(d.name, in: q) { work += ts.map { (q, $0) } }
+                    }
+                }
+            }
+        }
         var planned: [String: String] = [:]   // "pkg/target" -> module name
         var visiting: Set<String> = []
 
@@ -501,6 +522,16 @@ public final class TyperPlanner {
             }
             if let f = node.failure {
                 mod.status = "untyped:\(f.cause)"; mod.reason = f.reason
+                return finish(mod)
+            }
+            // A package that declares traits has an UNKNOWABLE enabled set when some package in the graph could not be
+            // read: that package may enable this one's traits (measured on vapor: an unread dependency's trait request
+            // turns on `UnstableContainersPreview` in swift-collections, and every `#if` over it flips at exit 0).
+            // (The root's set is known: nothing depends on the root, so only its defaults or the operator enable traits.)
+            if pkgId != order.first, let pm = node.model, !pm.traits.filter({ $0.name != "default" }).isEmpty,
+               let unread = reachableUnread.first(where: { $0 != pkgId }) {
+                mod.status = "untyped:build-description-unsupported"
+                mod.reason = "the enabled traits of \(pkgId) are unknown: package \(unread) could not be read, and a dependent may enable them"
                 return finish(mod)
             }
             guard let pm = node.model, let t = pm.targets.first(where: { $0.name == tname }) else {

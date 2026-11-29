@@ -1016,7 +1016,7 @@ public final class ManifestEvaluator {
             if t == "Target" && name == "type" { return .obj(PDObject(kind: targetKinds[o.kind]!, args: [])) }
             if let v = o.fields[name] { return v }
             if t == "Target" && targetArrayDefaults.contains(name) { return .arr([]) }
-            if t == "Package" && ["products", "dependencies", "targets"].contains(name) { return .arr([]) }
+            if t == "Package" && ["products", "dependencies", "targets", "traits"].contains(name) { return .arr([]) }
             if t == "Package" && name == "swiftLanguageModes", let v = o.fields["swiftLanguageVersions"] { return v }
             return .none
         }
@@ -1222,6 +1222,10 @@ public final class ManifestEvaluator {
                     guard case .arr(let more) = args[0].1 else { throw refuse("append(contentsOf:) of \(args[0].1.typeName)", node) }
                     arr += more
                 } else if args[0].0 == nil { arr.append(args[0].1) } else { throw refuse("append label", node) }
+            case ("insert", 1):
+                // `Set.insert(_:)`: a Set is modelled as an array without duplicates.
+                guard args[0].0 == nil else { throw refuse("insert form", node) }
+                if !arr.contains(where: { mvEqual($0, args[0].1) }) { arr.append(args[0].1) }
             case ("insert", 2):
                 guard args[1].0 == "at", case .int(let i) = args[1].1, i >= 0, i <= arr.count else { throw refuse("insert(_:at:)", node) }
                 if args[0].0 == "contentsOf", case .arr(let more) = args[0].1 { arr.insert(contentsOf: more, at: i) }
