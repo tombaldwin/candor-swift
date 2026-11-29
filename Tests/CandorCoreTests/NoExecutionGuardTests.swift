@@ -167,6 +167,11 @@ final class NoExecutionGuardTests: XCTestCase {
                 let line = raw.trimmingCharacters(in: .whitespaces)
                 if line.hasPrefix("//") { continue }
                 if line.contains("= Process()") { spawns.append("\(rel):\(i + 1)") }
+                // The ONE reviewed exception (typer lane T1a, SPEC §2.3 ⟨0.45⟩ DRAFT S-G): `runToolchain` launches the
+                // OPERATOR's toolchain (`xcrun`, `swiftc`, verified `swift-frontend` jobs) and `git` for the anonymous
+                // pinned fetch. It refuses a relative executable, an executable inside the scanned tree and a working
+                // directory inside it (`TyperPlannerUnitTests.testRunToolchainRefusesTheScannedTree` pins that).
+                if rel == "CandorCore/Typer/ToolchainProcess.swift" && line == "p.executableURL = URL(fileURLWithPath: exe)" { continue }
                 if line.contains(".executableURL =") && !line.contains("= selfURL") {
                     forbidden.append("\(rel):\(i + 1): \(line)")
                 }
@@ -176,7 +181,9 @@ final class NoExecutionGuardTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(spawns.count, 2, "exactly the two child scans (`--workspace`, the peek): \(spawns)")
+        XCTAssertEqual(spawns.count, 3, "the two child scans (`--workspace`, the peek) and the typer's toolchain runner: \(spawns)")
+        XCTAssertEqual(spawns.filter { $0.hasPrefix("CandorCore/") }, spawns.filter { $0.hasPrefix("CandorCore/Typer/ToolchainProcess.swift:") },
+                       "the only spawn outside the engine executable is the typer's toolchain runner")
         XCTAssertEqual(forbidden, [], "a spawn that is not candor-swift itself")
     }
 

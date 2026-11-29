@@ -58,7 +58,7 @@ public struct TyperPlan: Codable, Equatable, Sendable {
     public var target: String
     public var sdk: String?
     public var planLevel: String             // "evaluated"
-    public var environment: [String: String]
+    public var environmentAssumed: [String: String]   // S-A `environment`: what the plan was evaluated under
     public var configuration: [String]       // the build-system define set common to every module
     public var packages: [PlannedPackage]
     public var modules: [PlannedModule]      // in dependency order
@@ -640,7 +640,7 @@ public final class TyperPlanner {
                                   environmentReads: n.model?.environmentReads ?? [])
         }
         return TyperPlan(root: rootDir, typer: tc.compilerVersionText, target: "\(tc.targetTriple) \(tc.sdkName ?? "")",
-                         sdk: tc.sdk, planLevel: "evaluated", environment: cfg.environment,
+                         sdk: tc.sdk, planLevel: "evaluated", environmentAssumed: cfg.operatorEnv,
                          configuration: ["debug", tc.os], packages: packages,
                          modules: moduleOrder.compactMap { modules[$0] }, ignoredTreeSettings: treeSettings, disclosures: disclosures)
     }

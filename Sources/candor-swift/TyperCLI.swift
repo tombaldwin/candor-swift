@@ -67,7 +67,7 @@ func runTyperCLI(_ argv: [String]) -> Never {
 
 func runTyperPlanCLI(sub: String, dir: String, opts: [String: String], flags: Set<String>, toolchain: TyperToolchain, scratch: String) -> Never {
     let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-    let home = ProcessInfo.processInfo.environment["HOME"] ?? NSTemporaryDirectory()
+    let home = Env.operatorValue("HOME") ?? NSTemporaryDirectory()
     let cache = opts["--cache"] ?? (home as NSString).appendingPathComponent(".cache/candor/swift-typer/sources")
     let work = opts["--work"] ?? (scratch as NSString).appendingPathComponent("work")
     var po = TyperPlanOptions(cacheDir: cache, generatedDir: (work as NSString).appendingPathComponent("generated"))

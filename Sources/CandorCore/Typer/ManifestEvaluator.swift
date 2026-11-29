@@ -163,7 +163,7 @@ public struct ManifestTargetConfig: Sendable {
     /// Module names `canImport` answers true for: the TARGET SDK's modules. Nil means "unknown", and then any
     /// manifest `canImport` refuses (rather than guessing).
     public var canImportModules: Set<String>?
-    public var environment: [String: String] = [:]   // operator-supplied; empty by default
+    public var operatorEnv: [String: String] = [:]   // operator-supplied variables; empty by default (S-A)
     public init(os: String, arch: String, compilerVersion: [Int], canImportModules: Set<String>?) {
         self.os = os; self.arch = arch; self.compilerVersion = compilerVersion; self.canImportModules = canImportModules
     }
@@ -865,7 +865,7 @@ public final class ManifestEvaluator {
         switch (base, key) {
         case (.env, .str(let k)):
             envReads.append(k)
-            if let v = config.environment[k] { return .str(v) }
+            if let v = config.operatorEnv[k] { return .str(v) }
             return .none
         case (.arr(let a), .int(let i)):
             guard i >= 0, i < a.count else { throw refuse("array index out of range", node) }
@@ -953,6 +953,7 @@ public final class ManifestEvaluator {
     func assign(_ lhs: ExprSyntax, _ v: MValue, scope: Scope) throws {
         var e = lhs
         if let oc = e.as(OptionalChainingExprSyntax.self) { e = oc.expression }
+        if let fu = e.as(ForceUnwrapExprSyntax.self) { e = fu.expression }
         if let r = e.as(DeclReferenceExprSyntax.self) {
             guard let b = scope.lookup(r.baseName.text) else { throw refuse("assignment to unknown \(r.baseName.text)", lhs) }
             guard b.mutable else { throw refuse("assignment to let \(r.baseName.text)", lhs) }
@@ -1122,7 +1123,7 @@ public final class ManifestEvaluator {
         case .env:
             switch name {
             case "keys", "values": if args == nil { return .arr([]) }
-            case "isEmpty": if args == nil { return .bool(config.environment.isEmpty) }
+            case "isEmpty": if args == nil { return .bool(config.operatorEnv.isEmpty) }
             default: break
             }
             throw refuse("environment.\(name)", node)
@@ -1206,6 +1207,12 @@ public final class ManifestEvaluator {
         case "count" where args == nil: return .int(a.count)
         case "first" where args == nil: return a.first ?? .none
         case "last" where args == nil: return a.last ?? .none
+        case "formUnion":
+            guard let args, args.count == 1, args[0].0 == nil, case .arr(let more) = args[0].1, let bx = baseExpr else { throw refuse("formUnion form", node) }
+            var arr = a
+            for v in more where !arr.contains(where: { mvEqual($0, v) }) { arr.append(v) }
+            try assign(bx, .arr(arr), scope: scope)
+            return .none
         case "append", "insert", "removeAll", "removeLast", "removeFirst", "remove":
             guard let args, let bx = baseExpr else { throw refuse("Array.\(name)", node) }
             var arr = a
@@ -1307,6 +1314,10 @@ public final class ManifestEvaluator {
             if n == "Version" {
                 guard args.count == 1, args[0].0 == nil, case .str = args[0].1 else { throw refuse("Version(…) form", c) }
                 return .obj(PDObject(kind: "Version", args: args.map { (label: $0.0, value: $0.1) }))
+            }
+            if n == "Trait" || n == "SwiftSetting" || n == "Target" || n == "Product" {
+                // `Trait(name:…)` and friends: the type's initialiser, read like its implicit-member factory.
+                return try implicitMember(n == "Trait" ? "trait" : "init", args: args, node: c, typeHint: n)
             }
             if n == "Set" || n == "Array" {
                 guard args.count == 1, case .arr = args[0].1 else { throw refuse("\(n)(…) form", c) }

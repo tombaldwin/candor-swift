@@ -47,11 +47,7 @@ public func runToolchain(_ argv: [String], extraEnv: [String: String] = [:], inh
     p.executableURL = URL(fileURLWithPath: exe)
     p.arguments = Array(argv.dropFirst())
     p.currentDirectoryURL = URL(fileURLWithPath: cwd)
-    let host = ProcessInfo.processInfo.environment
-    var env: [String: String] = [:]
-    for k in inheritKeys { if let v = host[k] { env[k] = v } }
-    for (k, v) in extraEnv { env[k] = v }
-    p.environment = env
+    Env.applyRestrictedChildEnvironment(p, keys: inheritKeys, adding: extraEnv)
     let outURL = FileManager.default.temporaryDirectory.appendingPathComponent("candor-typer-\(UUID().uuidString).out")
     let errURL = FileManager.default.temporaryDirectory.appendingPathComponent("candor-typer-\(UUID().uuidString).err")
     _ = FileManager.default.createFile(atPath: outURL.path, contents: nil)

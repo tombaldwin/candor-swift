@@ -34,17 +34,16 @@ public enum TyperToolchainError: Error, CustomStringConvertible {
 func firstExisting(_ ps: [String]) -> String? { ps.first { FileManager.default.isExecutableFile(atPath: $0) } }
 
 public func discoverTyperToolchain(scratch: String) throws -> TyperToolchain {
-    let env = ProcessInfo.processInfo.environment
     var swiftc: String
     #if os(macOS)
-    if let o = env["CANDOR_SWIFTC"], o.hasPrefix("/") { swiftc = o } else {
+    if let o = Env.operatorValue("CANDOR_SWIFTC"), o.hasPrefix("/") { swiftc = o } else {
         let r = try runToolchain(["/usr/bin/xcrun", "--find", "swiftc"], cwd: scratch)
         guard r.status == 0 else { throw TyperToolchainError.notFound("xcrun --find swiftc failed: \(r.stderr)") }
         swiftc = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     #else
-    if let o = env["CANDOR_SWIFTC"], o.hasPrefix("/") { swiftc = o } else {
-        let path = (env["PATH"] ?? "/usr/bin").split(separator: ":").map { "\($0)/swiftc" }
+    if let o = Env.operatorValue("CANDOR_SWIFTC"), o.hasPrefix("/") { swiftc = o } else {
+        let path = (Env.operatorValue("PATH") ?? "/usr/bin").split(separator: ":").map { "\($0)/swiftc" }
         guard let f = firstExisting(path) else { throw TyperToolchainError.notFound("no swiftc on PATH") }
         swiftc = f
     }

@@ -73,6 +73,16 @@ public enum Env {
         proc.environment = e
     }
 
+    /// Start `proc` with ONLY the named operator variables of the parent (plus `adding`): the typer's toolchain and git
+    /// children get the operator's toolchain selection and nothing else (no credential helpers, no tree-steerable
+    /// variables).
+    public static func applyRestrictedChildEnvironment(_ proc: Process, keys: [String], adding: [String: String] = [:]) {
+        var e: [String: String] = [:]
+        for k in keys { if let v = raw(k) { e[k] = v } }
+        for (k, v) in adding { e[k] = v }
+        proc.environment = e
+    }
+
     /// The result-moving switches set AND consulted by THIS process so far, sorted by code point.
     public static func consultedSwitches() -> [String] { store.all().sorted(by: byCodePoint) }
 

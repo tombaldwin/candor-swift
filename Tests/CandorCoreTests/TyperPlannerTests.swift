@@ -152,6 +152,19 @@ final class TyperPlannerUnitTests: XCTestCase {
         XCTAssertNotEqual(verifyFrontendJob(["/tree/bin/swift-frontend", "-frontend"], toolchain: tc), .ok, "a tree-chosen executable refuses")
     }
 
+    // ── S-G: the toolchain runner never runs anything from, or inside, the scanned tree ─────────────────────
+    func testRunToolchainRefusesTheScannedTree() throws {
+        let root = try copySeed("swift-version")
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let planted = root + "/swiftc"
+        try "#!/bin/sh\ntouch \(root)/planted-ran\n".write(toFile: planted, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: planted)
+        XCTAssertThrowsError(try runToolchain([planted], cwd: NSTemporaryDirectory(), forbiddenRoots: [root]))
+        XCTAssertThrowsError(try runToolchain(["/bin/echo"], cwd: root, forbiddenRoots: [root]), "cwd inside the tree")
+        XCTAssertThrowsError(try runToolchain(["swiftc"], cwd: NSTemporaryDirectory()), "a bare name is never resolved")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root + "/planted-ran"))
+    }
+
     // ── seed: an ext:: location is never handed to git ──────────────────────────────────────────────────
     func testExtTransportAndNonHttpsAreRefusedBeforeGit() {
         XCTAssertNotNil(admissibleFetchURL("ext::sh -c touch% /tmp/pwned"))
@@ -245,7 +258,8 @@ final class TyperPlannerUnitTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: root) }
         let plan = try planSeedDir(root, offline: true)
         let a = try XCTUnwrap(plan.modules.first { $0.name == "A" })
-        XCTAssertFalse(a.dependencies.contains("Opt"), "on macOS the .linux-only dependency is not part of A's plan")
+        // The dependency is `.when(platforms: [.linux])`: in A's plan exactly when the plan's target is Linux.
+        XCTAssertEqual(a.dependencies.contains("Opt"), plan.target.contains("linux"), "\(plan.target): \(a.dependencies)")
     }
 
     // ── seed: a trait-gated arm — the enabled default traits are defines ───────────────────────────────
