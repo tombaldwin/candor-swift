@@ -21,10 +21,12 @@ done
 cp -R "$HERE/../../Tests/Fixtures/TyperSeeds" "$WORK/seeds"
 python3 -I "$HERE/differential.py" --candor "$BIN" --pool "$WORK/pool" --out "$WORK/out/pool" --reader-dir "$UMB/bin" --jobs 3 ${ONLY:+$(echo "$ONLY" | tr ',' ' ')}
 python3 -I "$HERE/differential.py" --candor "$BIN" --pool "$WORK/seeds" --out "$WORK/out/seeds" --reader-dir "$UMB/bin" --jobs 3 \
-  cond-canimport traits sdk-shadow system-library resources p1-macro unsafe-plugin-flag
+  cond-canimport traits sdk-shadow system-library resources p1-macro unsafe-plugin-flag batch-witness
 # subset coverage over every manifest file (each Package@swift-* variant evaluated on its own)
 python3 -I "$HERE/coverage.py" --candor "$BIN" "$WORK/pool" "$WORK/out/pool" > "$WORK/out/coverage.txt"
 cat "$WORK/out/coverage.txt" | tail -5
+# every store difference explained, or named UNEXPLAINED (report: the store half does not gate)
+python3 -I "$HERE/classify_misses.py" "$WORK/out/pool" > "$WORK/out/misses.txt"; cat "$WORK/out/misses.txt" | head -40
 # The plan half gates: an IN-SUBSET plan that differs from dump-package is an evaluator that approximated.
 if grep -q $'\tDIFFER\t' "$WORK/out/pool/SUMMARY.tsv"; then echo "::error::an in-subset plan differs from dump-package"; exit 1; fi
 exit 0

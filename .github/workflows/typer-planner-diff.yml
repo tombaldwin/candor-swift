@@ -51,4 +51,5 @@ jobs:
             ${{ runner.temp }}/typer/out/**/store.txt
             ${{ runner.temp }}/typer/out/**/typer.json
             ${{ runner.temp }}/typer/out/coverage.txt
+            ${{ runner.temp }}/typer/out/misses.txt
           if-no-files-found: warn

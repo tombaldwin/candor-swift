@@ -25,6 +25,9 @@ public struct CompiledModule: Codable, Equatable, Sendable {
     public var diagnostics: [String]        // first few error lines (human channel)
     public var seconds: Double
     public var selfCheck: String            // ok | failed: … | not-run
+    /// Files with NO typed region in this run (S-F `untyped:typer-failed`): the module's one-job index pass crashed the
+    /// frontend and the per-file fallback crashed on these too. Every other file of the module is typed.
+    public var untypedFiles: [String] = []
 }
 
 public struct TyperIndexResult: Codable, Sendable {
@@ -127,6 +130,10 @@ public final class TyperCompiler {
                            "-module-cache-path", (work as NSString).appendingPathComponent("module-cache")]
         if let sdk = tc.sdk { a += ["-sdk", sdk] }
         if tc.os == "macOS" { a += ["-target", "\(tc.targetTriple)\(m.deploymentTarget)"] }
+        // The toolchain's swift-testing macro plugin lives in a subdirectory the driver does not search; `swift build`
+        // adds it (measured, `swift build -v`). A TOOLCHAIN path candor constructs, never one from the plan.
+        let testingPlugins = tc.toolchainRoot + "/usr/lib/swift/host/plugins/testing"
+        if FileManager.default.fileExists(atPath: testingPlugins) { a += ["-plugin-path", testingPlugins] }
         if let pd = tc.platformDir {
             a += ["-F", pd + "/Developer/Library/Frameworks", "-I", pd + "/Developer/usr/lib"]
         }
@@ -204,6 +211,7 @@ public final class TyperCompiler {
             common += files
             var status = "typed", reason: String? = nil, errors = 0, diags: [String] = []
             var selfCheck = "ok"
+            var untypedFiles: [String] = []
             do {
                 // emit-module
                 let emitArgs = Array(common.prefix(1)) + ["-emit-module", "-emit-module-path", "\(modsDir)/\(m.name)/\(m.name).swiftmodule",
@@ -280,9 +288,41 @@ public final class TyperCompiler {
                     tjobs = [job]
                 }
                 let traces: [String] = emitTraces + ["\(traceDir)/index.json"]
-                let tcol = runJobs(tjobs, timeout: 900)
+                func crashed(_ r: ToolResult) -> Bool {
+                    r.status > 1 || r.stderr.contains("Stack dump") || r.stderr.contains("PLEASE submit a bug report")
+                }
+                var tcol = runJobs(tjobs, timeout: 900)
+                var fellBack = false
+                if let bad = tcol.results.values.first(where: crashed) {
+                    // The one-job pass crashed the frontend (measured: SwiftLintBuiltInRules, ~8.6k errors from an
+                    // unavailable third-party macro, abort). Fall back to the driver's one-job-per-file shape so every
+                    // file that does not itself crash is still typed; the ones that do are listed untyped below.
+                    fellBack = true
+                    diags.append("frontend crashed on the one-job pass (exit \(bad.status)); per-file fallback")
+                    try? fm.removeItem(atPath: staging)
+                    var pjobs: [[String]] = []
+                    for (i, j0) in djobs.enumerated() where j0.contains("-primary-file") {
+                        var j = j0
+                        if let oi = j.firstIndex(of: "-o"), oi + 1 < j.count, j[oi + 1] == "-" { j[oi + 1] = "/dev/null" }
+                        guard let pi = j.firstIndex(of: "-primary-file"), pi + 1 < j.count else { continue }
+                        j += ["-index-unit-output-path", "/candor-typer/\(c99name(m.package))/\(m.name)/f\(i)-\((j[pi + 1] as NSString).lastPathComponent).o"]
+                        pjobs.append(j)
+                    }
+                    tcol = runJobs(pjobs, timeout: 900)
+                }
                 var typeErrors = 0
                 for (_, r) in tcol.results.sorted(by: { $0.key < $1.key }) {
+                    if crashed(r) && !fellBack {
+                        throw TyperCompileRefusal("typer-failed: the frontend crashed (exit \(r.status))")
+                    }
+                    if crashed(r), let sig = r.stderr.split(separator: "\n").first(where: {
+                        $0.contains("Assertion") || $0.contains("UNREACHABLE") || $0.contains("Fatal") || $0.contains("fatal error") || $0.contains("Stack dump")
+                    }) ?? r.stderr.split(separator: "\n").last {
+                        if !diags.contains(where: { $0.hasPrefix("crash:") }) {
+                            diags.insert("crash: \(sig.prefix(300))", at: 0)
+                            try? r.stderr.write(toFile: (work as NSString).appendingPathComponent("crash-\(m.name).txt"), atomically: true, encoding: .utf8)
+                        }
+                    }
                     let e = r.stderr.components(separatedBy: "error:").count - 1
                     typeErrors += e
                     if e > 0 { diags += r.stderr.split(separator: "\n").filter { $0.contains("error:") }.prefix(3).map(String.init) }
@@ -319,9 +359,12 @@ public final class TyperCompiler {
                 let uncovered = filesWithoutUnit(store: staging, files: files)
                 if selfCheck != "ok" {
                     status = "untyped:module-refused"; reason = "import-path self-check \(selfCheck)"
-                } else if !uncovered.isEmpty {
+                } else if !uncovered.isEmpty && (!fellBack || uncovered.count == files.count) {
                     status = "untyped:typer-failed"; reason = "per-file coverage: no index unit for \(uncovered.map { ($0 as NSString).lastPathComponent }.joined(separator: ", "))"
                 } else {
+                    // After a crash fallback, a file without a unit is disclosed as untyped, never read as indexed-empty.
+                    untypedFiles = uncovered
+                    if !uncovered.isEmpty { status = "typed-with-errors"; reason = "\(uncovered.count) file(s) crashed the frontend and are untyped" }
                     mergeStore(from: staging, into: store)
                 }
             } catch let r as TyperCompileRefusal {
@@ -332,7 +375,8 @@ public final class TyperCompiler {
             }
             if status.hasPrefix("untyped") { refused[m.name] = status }
             out.append(CompiledModule(name: m.name, status: status, reason: reason, files: files.count, errorCount: errors,
-                                      diagnostics: Array(diags.prefix(8)), seconds: Date().timeIntervalSince(t0), selfCheck: selfCheck))
+                                      diagnostics: Array(diags.prefix(8)), seconds: Date().timeIntervalSince(t0), selfCheck: selfCheck,
+                                      untypedFiles: untypedFiles))
         }
         return out
     }

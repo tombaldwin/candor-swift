@@ -28,14 +28,16 @@ def reader(argv):
 
 def canon(path, root, cache):
     rp = os.path.realpath(path)
+    # Build-system-generated sources only: SwiftPM's DerivedSources and the resource accessor candor writes from the
+    # same fixed template. NOT any directory merely NAMED `generated` (swift-syntax keeps checked-in sources there; an
+    # earlier version of this test excluded them on one side only and reported ~130k phantom differences).
+    if '/DerivedSources' in rp or os.path.basename(rp) == 'resource_bundle_accessor.swift':
+        return None, 'generated'
     rr = os.path.realpath(root)
     co = os.path.join(rr, '.build', 'checkouts') + os.sep
     if rp.startswith(co):
         name, _, rel = rp[len(co):].partition(os.sep)
         return name.lower() + '/' + rel, None
-    for gen in ('/DerivedSources', '/candor-typer-generated/', '/generated/'):
-        if gen in rp:
-            return None, 'generated'
     if cache:
         cr = os.path.realpath(cache) + os.sep
         if rp.startswith(cr):
@@ -92,7 +94,15 @@ def selftest(argv):
     for i, s in enumerate(seeds):
         if all(r['only_ours'] == 0 and r['only_theirs'] == 0 for r in compare(s, base)):
             print('SELFTEST FAIL: seed %d not reported' % i); return 1
-    print('store_diff selftest: OK (%d seeds, each reported)' % len(seeds))
+    # canon seed: a dependency's checked-in `generated/` source must key identically on both sides (the R2084-class
+    # comparator asymmetry), and only build-system output is excluded.
+    a = canon('/r/.build/checkouts/Dep/Sources/generated/a.swift', '/r', None)
+    b = canon('/c/dep@' + 'a' * 40 + '/Sources/generated/a.swift', '/r2', '/nonexistent-cache')
+    if a != ('dep/Sources/generated/a.swift', None) or a != b:
+        print('SELFTEST FAIL: canon asymmetry %r %r' % (a, b)); return 1
+    if canon('/r/.build/x/DerivedSources/resource_bundle_accessor.swift', '/r', None)[0] is not None:
+        print('SELFTEST FAIL: DerivedSources not excluded'); return 1
+    print('store_diff selftest: OK (%d seeds, each reported; canon symmetric)' % len(seeds))
     return 0
 
 def main(argv):

@@ -243,6 +243,8 @@ struct ModelBuilder {
     }
 
     func languageMode(_ v: MValue) throws -> String {
+        // The tools-4 API spelled these as integers (`swiftLanguageVersions: [3, 4]`).
+        if case .int(let n) = v { return String(n) }
         let o = try obj(v, "language mode")
         switch o.kind {
         case "v4": return "4"
