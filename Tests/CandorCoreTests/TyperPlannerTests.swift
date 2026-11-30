@@ -338,6 +338,46 @@ final class TyperPlannerUnitTests: XCTestCase {
         XCTAssertTrue(pOn.modules.first { $0.name == "PT" }?.reason?.contains("package u could not be read") == true)
     }
 
+    // ── R2099 (Fable T1b review §B, measured against SwiftPM 6.4.2): SwiftPM pins and unifies traits across a
+    // `.when(platforms:)`-false edge, so an UNREAD package behind one may still enable traits: the trait-declaring package
+    // stays refused. The trait-gated twin above stays typed. ──────────────────────────────────────────────────────────
+    func testUnreadPackageBehindAPlatformFalseEdgeStillTaintsTraits() throws {
+        let root = NSTemporaryDirectory() + "candor-typer-r2099-\(UUID().uuidString.prefix(8))"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let fm = FileManager.default
+        for d in ["Sources/R", "P/Sources/PT", "Q/Sources/QT"] { try fm.createDirectory(atPath: root + "/" + d, withIntermediateDirectories: true) }
+        try """
+        // swift-tools-version:6.1
+        import PackageDescription
+        let package = Package(name: "R", dependencies: [.package(path: "P"), .package(path: "Q")],
+          targets: [.target(name: "R", dependencies: [.product(name: "PT", package: "P"), .product(name: "QT", package: "Q")])])
+        """.write(toFile: root + "/Package.swift", atomically: true, encoding: .utf8)
+        try """
+        // swift-tools-version:6.1
+        import PackageDescription
+        let package = Package(name: "P", products: [.library(name: "PT", targets: ["PT"])],
+          traits: [.trait(name: "Fast")], targets: [.target(name: "PT")])
+        """.write(toFile: root + "/P/Package.swift", atomically: true, encoding: .utf8)
+        // A platform no plan targets (false on the macOS and the Linux leg alike).
+        try """
+        // swift-tools-version:6.1
+        import PackageDescription
+        let package = Package(name: "Q", products: [.library(name: "QT", targets: ["QT"])],
+          dependencies: [.package(url: "https://example.invalid/u.git", from: "1.0.0")],
+          targets: [.target(name: "QT", dependencies: [.product(name: "U", package: "u", condition: .when(platforms: [.windows]))])])
+        """.write(toFile: root + "/Q/Package.swift", atomically: true, encoding: .utf8)
+        for (f, t) in [("Sources/R/R.swift", "import PT\n"), ("P/Sources/PT/P.swift", "public func p() {}\n"), ("Q/Sources/QT/Q.swift", "public func q() {}\n")] {
+            try t.write(toFile: root + "/" + f, atomically: true, encoding: .utf8)
+        }
+        let plan = try planSeedDir(realPath(root) ?? root, offline: true)
+        XCTAssertEqual(plan.packages.first { $0.identity == "u" }?.status, "untyped:dependency-unpinned")
+        let pt = try XCTUnwrap(plan.modules.first { $0.name == "PT" })
+        XCTAssertEqual(pt.status, "untyped:build-description-unsupported", "\(pt.reason ?? "")")
+        XCTAssertTrue(pt.reason?.contains("package u could not be read") == true, "\(pt.reason ?? "")")
+        // The platform-false edge still prunes what QT COMPILES against.
+        XCTAssertFalse(plan.modules.first { $0.name == "QT" }?.dependencies.contains("U") ?? true)
+    }
+
     // ── R2091: an environment-gated branch is evaluated BOTH ways, and the arm that changes the plan is disclosed ───────
     func testEnvironmentGatedBranchIsEvaluatedBothWays() throws {
         let root = NSTemporaryDirectory() + "candor-typer-r2091-\(UUID().uuidString.prefix(8))"

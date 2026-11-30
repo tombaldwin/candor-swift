@@ -267,9 +267,12 @@ public final class CompilerOracle: ResolutionOracle {
                                            : f.hasErrors ? .notCompiled(.diagnostic("file has errors")) : .notCompiled(.notIndexed(why))))
                     continue
                 }
+                // SOUNDNESS R2100 (Fable T1b review §D): a key that is NOT a syntax call site answered `compiledNoReference`,
+                // so a dead join (a column convention, a realpath, a line ending) made a hand edge's site read "compiled, no
+                // reference" and licensed its removal. A key the syntax pass does not know is not evidence of anything.
                 if quarantined { out.append(UnitBinding(unit: un, configuration: cfg, binding: .notCompiled(.diagnostic("quarantine")))) }
                 else if f.hasErrors { out.append(UnitBinding(unit: un, configuration: cfg, binding: .notCompiled(.diagnostic("file has errors")))) }
-                else { out.append(UnitBinding(unit: un, configuration: cfg, binding: .compiledNoReference)) }
+                else { out.append(UnitBinding(unit: un, configuration: cfg, binding: .notCompiled(.notIndexed("no call site at this key")))) }
                 continue
             }
             for o in here {
@@ -293,8 +296,11 @@ public final class CompilerOracle: ResolutionOracle {
     public func overriders(of usr: String) -> (set: Set<String>, closed: Bool) { (overriders[usr] ?? [], false) }
     public func declaration(_ usr: String) -> IndexOccurrence? { defsByUSR[usr] }
 
-    /// The REMOVAL licence (§1.3): every fresh unit `compiledNoReference`, none resolved; not configuration-dependent; not
-    /// a model edge; the module clean.
+    /// The REMOVAL licence as DESIGN §1.3 states it: every fresh unit `compiledNoReference`, none resolved; not
+    /// configuration-dependent; not a model edge; the module clean. Since R2100 no site answers `compiledNoReference` (a
+    /// call site the compiler compiled carries a reference or is `notIndexed`; any other key is `notIndexed`), so this
+    /// returns false everywhere. That is deliberate until T2b: the licence the design needs is "every fresh unit BOUND the
+    /// site to a declaration outside the hand edge's candidate set", a DESIGN §1.3 amendment owed before T2b.
     public func licensesRemoval(at site: SiteKey, edge: EdgeOrigin, callSpan: SourceSpan?, name: String) -> Bool {
         // Only the scanned package's own code or `pin` content (verified by candor) can certify an absence: a `tree` or
         // `checkout` dependency's content is the tree's claim (draft S-A; SOUNDNESS R2092).

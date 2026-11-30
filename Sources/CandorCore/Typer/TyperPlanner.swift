@@ -184,11 +184,15 @@ public func admitUnsafeFlags(_ flags: [String], confinedTo roots: [String]) -> (
         if f == "-Xfrontend", let n = next, harmlessFrontend.contains(n) || n.hasPrefix("-warn-long-") {
             admitted += [f, n]; i += 2; continue
         }
-        // `-I`/`-F` are NOT admitted (Fable T1a review §A.7, measured in T1b): a `.swiftinterface` the tree places under such
-        // a path carries its own `// swift-module-flags:` line, and the frontend honours a `-plugin-path` there: a macro the
-        // interface merely DECLARES makes it load the plugin library from that directory — the seed's library constructor
-        // RAN, through `-I` and through a `-F` framework, with no macro use anywhere. `verifyFrontendJob` sees only the outer command line, so the only safe answer is to give the compiler no
-        // search path the tree chose. An import that needed one then fails loudly at the site (disclosed), never silently.
+        // `-I`/`-F` are NOT admitted (Fable T1a review §A.7, measured in T1b; SOUNDNESS R2095): a `.swiftinterface` the tree
+        // places under such a path carries its own `// swift-module-flags:` line, and the frontend honours a `-plugin-path`
+        // there: a macro the interface merely DECLARES makes it load the plugin library from that directory — the seed's
+        // library constructor RAN, through `-I` and through a `-F` framework, with no macro use anywhere. `verifyFrontendJob`
+        // sees only the outer command line, so the compiler gets no SWIFT module search path the tree chose. (Clang include
+        // paths and module maps for C and system-library targets remain tree-chosen: the Swift module loader does not search
+        // them for `.swiftmodule`/`.swiftinterface`, and a header or module map is parsed as data with no load directive; the
+        // clang `-fplugin`/`-load` forms are refused by `verifyFrontendJob`.) An import that needed a dropped path fails
+        // loudly at the site (disclosed), never silently.
         // A dropped flag's operand goes with it when it is not itself a flag.
         if let n = next, !n.hasPrefix("-"), ["-Xfrontend", "-Xcc", "-Xllvm", "-Xlinker", "-I", "-F", "-Fsystem", "-Isystem", "-load-plugin-library",
                                              "-load-plugin-executable", "-plugin-path", "-external-plugin-path"].contains(f) {
@@ -434,6 +438,13 @@ public final class TyperPlanner {
         return true
     }
 
+    /// The TRAIT part of a condition only: SwiftPM's resolution keeps a platform-false edge (pins it, unifies its trait
+    /// requests) and prunes only a disabled trait edge. Used for R2085 reachability, never for what a module compiles.
+    func traitConditionHolds(_ c: EvCondition?, traits: Set<String>) -> Bool {
+        guard let ts = c?.traits else { return true }
+        return ts.contains(where: { traits.contains($0) })
+    }
+
     func targetDir(_ t: EvTarget, pkgDir: String) -> String? {
         let fm = FileManager.default
         if let p = t.path { return (pkgDir as NSString).appendingPathComponent(p) }
@@ -544,21 +555,26 @@ public final class TyperPlanner {
         // Packages the wanted targets can reach through product dependencies: an UNREAD one among them may enable traits;
         // one nothing reaches (a declared dependency no used product needs, which SwiftPM does not even pin) cannot.
         //
-        // R2085 refinement (T1b): an edge is followed only when its condition HOLDS under the trait sets computed from
-        // the packages candor DID read (`computeTraits`, the least fixpoint without any unread package's requests). This
-        // is exact, not an approximation: an unread package can raise a trait only once it is in the graph, and it enters
-        // the graph only through an edge whose condition holds. If no unread package is reachable under that fixpoint,
-        // the fixpoint is closed under the full system, so it IS SwiftPM's assignment. If one is reachable, every
-        // trait-declaring package stays refused as before. (Measured: vapor reaches its unpinned Yams only through
-        // swift-configuration's `.when(traits: ["YAML"])`, which no read package enables.) Platform and configuration
-        // conditions are the plan's, as everywhere else in the planner.
+        // R2085 refinement (T1b): an edge is followed only when its TRAIT condition holds under the trait sets computed
+        // from the packages candor DID read (`computeTraits`, the least fixpoint without any unread package's requests).
+        // Only the trait part prunes, because only a disabled TRAIT edge is pruned by SwiftPM's resolution: measured
+        // (Fable T1b review §B, Swift 6.4.2), SwiftPM pins and unifies traits across a `.when(platforms:)`-false edge,
+        // so a platform condition is taken as holding here (SOUNDNESS R2099). Trait conditions are positive-only, so
+        // reachability is monotone in the trait assignment: an unread package can raise a trait only once it is in the
+        // graph, and it enters only through an edge whose trait condition holds on traits the read packages derive. If no
+        // unread package is reachable under that fixpoint, none can change the traits; if one is, every trait-declaring
+        // package stays refused as before. This is sound for unread packages, not exact for read ones: `computeTraits`
+        // applies requests from every READ package, including one SwiftPM would prune behind a disabled trait edge (an
+        // over-approximation of the enabled set, the other sign; near zero reach because SwiftPM does not pin a pruned
+        // package). (Measured: vapor reaches its unpinned Yams only through swift-configuration's
+        // `.when(traits: ["YAML"])`, which no read package enables.)
         var reachableUnread: [String] = []
         do {
             var seenPkgs = Set<String>([rootId]), work: [(String, String)] = wanted, seenT = Set<String>()
             while let (pid, tn) = work.popLast() {
                 guard seenT.insert("\(pid)/\(tn)").inserted, let pm = pkgs[pid]?.model, let t = pm.targets.first(where: { $0.name == tn }) else { continue }
                 let ptraits = pkgs[pid]?.traits ?? []
-                for d in t.dependencies where conditionHolds(d.condition, traits: ptraits) || CandorTyperKill.r2085Refinement {
+                for d in t.dependencies where traitConditionHolds(d.condition, traits: ptraits) || CandorTyperKill.r2085Refinement {
                     switch d.kind {
                     case .target: work.append((pid, d.name))
                     case .byName, .product:

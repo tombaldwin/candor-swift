@@ -141,6 +141,26 @@ final class TyperOracleProcessTests: XCTestCase {
         XCTAssertFalse(b.oracle.licensesRemoval(at: SiteKey(file: f.path, line: s.line, col: s.col), edge: .spelled, callSpan: s.span, name: "g"))
     }
 
+    // SOUNDNESS R2100 (Fable T1b review §D, executed): a key that is not a syntax call site — a declaration keyword, a
+    // callee token one column off — answered `compiledNoReference` and licensed a removal. A dead join licenses nothing.
+    func testAKeyThatIsNotACallSiteLicensesNothing() throws {
+        let b = try built()
+        let f = try file(b, "/Arms/Arms.swift")
+        let declKeyword = SiteKey(file: f.path, line: 1, col: 1)
+        XCTAssertEqual(b.oracle.bindings(at: declKeyword).first?.binding, .notCompiled(.notIndexed("no call site at this key")))
+        XCTAssertFalse(b.oracle.licensesRemoval(at: declKeyword, edge: .spelled, callSpan: nil, name: "x"))
+        let a = try XCTUnwrap(f.facts.callSites.first { $0.name == "a" })
+        XCTAssertTrue(b.oracle.bindings(at: SiteKey(file: f.path, line: a.line, col: a.col)).first?.binding.isResolved == true)
+        let shifted = SiteKey(file: f.path, line: a.line, col: a.col + 1)
+        XCTAssertFalse(b.oracle.licensesRemoval(at: shifted, edge: .spelled, callSpan: nil, name: "a"), "one column off the callee token")
+        // No key anywhere in the seed answers `compiledNoReference` now (DESIGN §1.3's removal rule is unsatisfiable as written).
+        for file in b.files {
+            for line in 1...12 { for col in 1...40 {
+                for u in b.oracle.bindings(at: SiteKey(file: file.path, line: line, col: col)) { XCTAssertNotEqual(u.binding, .compiledNoReference) }
+            } }
+        }
+    }
+
     func testModelEdgesNeverLicenseARemoval() throws {
         let b = try built()
         let f = try file(b, "/Arms/Arms.swift")

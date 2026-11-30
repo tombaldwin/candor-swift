@@ -30,6 +30,10 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
   - SOUNDNESS R2093: the `typer-*` subcommands are matched exactly (a scan of a directory named `typer-…` scans).
   - SOUNDNESS R2085 (refinement): an unread package reachable only through a trait-conditioned edge no read package
     enables no longer makes traits unknowable (`CANDOR_TYPER_R2085_REFINE_OFF=1` restores T1a's rule).
+  - SOUNDNESS R2099: that reachability prunes only on TRAIT conditions; SwiftPM keeps (pins, unifies traits across) a
+    `.when(platforms:)`-false edge, so an unread package behind one still refuses the trait-declaring packages.
+  - SOUNDNESS R2100: an oracle key that is not a syntax call site reads `notIndexed`, never `compiledNoReference`, so a
+    dead join (a column or path mismatch) can no longer license a removal.
   - SOUNDNESS R2091: an environment-gated manifest is evaluated both ways; every probe that changes the plan is disclosed.
   - Nits from the T1a review: git runs under the scanned tree as a forbidden root, a lock identity must be a plain path
     component, and a frontend job has a memory ceiling (`CANDOR_TYPER_JOB_MEMORY_MB`, default 6 GiB).

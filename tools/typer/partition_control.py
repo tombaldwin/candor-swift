@@ -43,11 +43,11 @@ def main(argv):
             for l in labels:
                 if o in theirs[l].get(k, set()): cells.append('%s:build-only' % l)
                 elif o in ours[l].get(k, set()): cells.append('%s:candor-only' % l)
-                else: cells.append('%s:both' % l)
+                else: cells.append('%s:agree' % l)   # in neither only-set: the two arms agree on it
             sig = ' '.join(c.split(':')[1] for c in cells)
             totals[sig] += 1
             print('%s\t%s:%d:%d\t%s\t%s' % (k, os.path.basename(o[0]), o[1], o[2], o[3], '  '.join(cells)))
-    print('PATTERNS (%s):' % ' '.join(labels))
+    print('PATTERNS (%s; agree = present in both arms, or in neither, for that partition):' % ' '.join(labels))
     for sig, n in totals.most_common():
         print('  %5d  %s' % (n, sig))
     return 0
