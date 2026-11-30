@@ -15,3 +15,4 @@ public func arms() {
     d()
 #endif
 }
+public func callsLocal(_ g: () -> Void) { g() }

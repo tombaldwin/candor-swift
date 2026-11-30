@@ -22,6 +22,10 @@ public enum NotCompiled: Codable, Equatable, Hashable, Sendable {
     case macroUnavailable(String)
     case noSDK(String)
     case manifestOutsideSubset
+    /// A syntax CALL SITE in a positively compiled region where the compiler recorded no occurrence at all: a local or
+    /// parameter callee, a compiler special form, or an unexplained miss (DESIGN §1.2 step 3: an engine defect, counted,
+    /// never pure). Never `compiledNoReference`: the index's silence there is not a "no reference" answer.
+    case notIndexed(String)
 }
 
 public enum BodyAvailability: String, Codable, Sendable {
@@ -226,6 +230,11 @@ public final class CompilerOracle: ResolutionOracle {
         let base = name.split(separator: "(").first.map(String.init) ?? name
         return inactiveNames.contains(base)
     }
+    lazy var callSiteAt: [SiteKey: SyntaxCallSite] = {
+        var m: [SiteKey: SyntaxCallSite] = [:]
+        for f in files.values { for c in f.facts.callSites { m[SiteKey(file: f.path, line: c.line, col: c.col)] = c } }
+        return m
+    }()
     lazy var inactiveNames: Set<String> = files.values.reduce(into: Set<String>()) { $0.formUnion($1.facts.inactiveNames) }
 
     public func bindings(at site: SiteKey) -> [UnitBinding] { bindings(at: site, callSpan: nil, name: nil) }
@@ -252,6 +261,12 @@ public final class CompilerOracle: ResolutionOracle {
             if here.isEmpty {
                 // A file with errors is never authoritative for `compiledNoReference` (rule 4), and a quarantined site is
                 // disclosed as such (rule 5).
+                if let cs = callSiteAt[site] {
+                    let why = cs.localCallee ? "local" : cs.baseIsBuiltin ? "builtin" : cs.baseIsLocal ? "member-of-local" : "unexplained"
+                    out.append(UnitBinding(unit: un, configuration: cfg, binding: quarantined ? .notCompiled(.diagnostic("quarantine"))
+                                           : f.hasErrors ? .notCompiled(.diagnostic("file has errors")) : .notCompiled(.notIndexed(why))))
+                    continue
+                }
                 if quarantined { out.append(UnitBinding(unit: un, configuration: cfg, binding: .notCompiled(.diagnostic("quarantine")))) }
                 else if f.hasErrors { out.append(UnitBinding(unit: un, configuration: cfg, binding: .notCompiled(.diagnostic("file has errors")))) }
                 else { out.append(UnitBinding(unit: un, configuration: cfg, binding: .compiledNoReference)) }

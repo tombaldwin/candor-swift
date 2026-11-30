@@ -90,6 +90,8 @@ func runTyperOracleCLI(indexJSON: String, opts: [String: String], toolchain tc: 
                     case .unknownArm: cls = "notCompiled:unknownArm"
                     case .moduleFailed: cls = f.untyped ? "notCompiled:untypedFile" : "notCompiled:moduleFailed"
                     case .diagnostic(let w): cls = w == "quarantine" ? "notCompiled:quarantine" : (s.localCallee ? "notCompiled:errorFile:local-callee" : "notCompiled:errorFile")
+                    case .notIndexed(let w):
+                        cls = w == "local" ? "noref:local-callee" : w == "builtin" ? "noref:builtin" : w == "member-of-local" ? "noref:member-of-local" : "noref:UNEXPLAINED"
                     case .stale: cls = "notCompiled:stale"
                     case .noStore: cls = "notCompiled:noStore"
                     default: cls = "notCompiled:other"
@@ -131,9 +133,11 @@ func runTyperUSRMapCLI(indexJSON: String, opts: [String: String], toolchain tc: 
     let b = buildOracle(res, toolchain: tc)
     let rootReal = realPathCLI(root)
     guard let keysText = try? String(contentsOfFile: keysPath, encoding: .utf8) else { typerFail("cannot read \(keysPath)") }
-    // IDK <key> <rel-file:line:col>
+    // IDK <key> <rel-file:line:col>. De-duplicated: the ⟨0.29⟩ peek re-runs the binary over the excluded files and its
+    // child prints its own IDK lines to the same stream.
     var units: [(key: String, file: String, line: Int, col: Int)] = []
-    for l in keysText.split(separator: "\n") where l.hasPrefix("IDK\t") {
+    var seenIDK = Set<Substring>()
+    for l in keysText.split(separator: "\n") where l.hasPrefix("IDK\t") && seenIDK.insert(l).inserted {
         let p = l.split(separator: "\t", omittingEmptySubsequences: false)
         guard p.count >= 3 else { continue }
         let loc = p[2].split(separator: ":")
@@ -169,6 +173,19 @@ func runTyperUSRMapCLI(indexJSON: String, opts: [String: String], toolchain tc: 
         }
         return nil
     }
+    func declaredInABody(_ file: String, _ line: Int, _ col: Int) -> Bool {
+        guard let (tree, conv) = trees[file], let tok = tree.token(at: conv.position(ofLine: line, column: col)) else { return false }
+        var cur: Syntax? = Syntax(tok), sawDecl = false
+        while let c = cur {
+            if c.is(SourceFileSyntax.self) { return false }
+            if c.is(FunctionDeclSyntax.self) || c.is(InitializerDeclSyntax.self) || c.is(VariableDeclSyntax.self) || c.is(SubscriptDeclSyntax.self) {
+                sawDecl = true
+            }
+            if sawDecl, c.is(CodeBlockSyntax.self) || c.is(ClosureExprSyntax.self) || c.is(AccessorBlockSyntax.self) { return true }
+            cur = c.parent
+        }
+        return false
+    }
     var usrToKeys: [String: Set<String>] = [:], keyToUSRs: [String: Set<String>] = [:]
     var misses: [String: [String]] = [:]
     let planFiles = Set(b.files.map { $0.path })
@@ -179,6 +196,12 @@ func runTyperUSRMapCLI(indexJSON: String, opts: [String: String], toolchain tc: 
         guard typedFiles.contains(u.file) else { misses["file-untyped", default: []].append(u.key); continue }
         guard let nt = nameToken(u.file, u.line, u.col) else { misses["no-declaration-at-loc", default: []].append("\(u.key) \(u.file):\(u.line):\(u.col)"); continue }
         let hits = (defs[u.file] ?? []).filter { $0.line == nt.line && $0.col == nt.col }
+        if hits.isEmpty && declaredInABody(u.file, nt.line, nt.col) {
+            // A declaration inside a function, closure or accessor body (a local type's member, a nested func): the index
+            // records no locals, so there is no `def` to key — the unit keeps today's answer.
+            misses["local-declaration (index excludes locals)", default: []].append("\(u.key) \(u.file):\(nt.line):\(nt.col)")
+            continue
+        }
         if hits.isEmpty {
             let (arm, _) = b.oracle.armState(file: u.file, line: nt.line, col: nt.col)
             let cls = arm == .active ? "no-def-occurrence:\(nt.kind)" : "no-def-occurrence:\(arm.rawValue)-arm"
