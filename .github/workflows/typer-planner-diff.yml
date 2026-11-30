@@ -19,6 +19,10 @@ on:
         description: 'R2082 control: run only the batch-partition control job (true/false)'
         required: false
         default: 'false'
+      runner:
+        description: 'partition-control runner image (swift-collections needs a toolchain >= its tools version)'
+        required: false
+        default: 'macos-15'
   push:
     branches: ['lane/**']
     paths: ['Sources/CandorCore/Typer/**', 'tools/typer/**', 'Tests/Fixtures/TyperSeeds/**', '.github/workflows/typer-planner-diff.yml']
@@ -34,7 +38,7 @@ jobs:
   # partition_control=true; it never runs on push.
   partition-control:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.partition_control == 'true'
-    runs-on: macos-15
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v6
