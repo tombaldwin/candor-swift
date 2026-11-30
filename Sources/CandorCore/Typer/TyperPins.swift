@@ -82,6 +82,13 @@ public func checkoutRevisionAsData(_ dir: String) -> String? {
 
 func isHexSha(_ s: String) -> Bool { s.count == 40 && s.allSatisfy { $0.isHexDigit } }
 
+/// A name safe to use as ONE path component: `[a-z0-9._-]+`, and not `.` or `..`.
+public func isPlainPathComponent(_ s: String) -> Bool {
+    !s.isEmpty && s != "." && s != ".." && s.unicodeScalars.allSatisfy {
+        ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "." || $0 == "_" || $0 == "-"
+    }
+}
+
 // MARK: - anonymous, hook-free fetch at the pin (S-G fifth rule)
 
 /// Why a source could not be obtained. Each maps to an S-B cause.
@@ -148,14 +155,19 @@ public func anonymousGitEnv() -> [String: String] {
 /// Locate or fetch the source for one pinned dependency. `checkoutsDir` is the tree's own `.build/checkouts` (read as
 /// data); `cacheDir` is candor's private cache (mode 0700). Never runs anything inside the scanned tree.
 public func obtainSource(pin: TyperPin?, location: String, checkoutsDir: String?, cacheDir: String, offline: Bool,
-                         gitPath: String = "/usr/bin/git", scratch: String) -> Result<ObtainedSource, SourceFailure> {
+                         gitPath: String = "/usr/bin/git", scratch: String, forbiddenRoots: [String] = []) -> Result<ObtainedSource, SourceFailure> {
     guard let pin else { return .failure(.unpinned) }
     let fm = FileManager.default
+    // The lock's `identity` and the location's last component become PATH COMPONENTS below (a checkout name, the cache
+    // entry). Both come from the tree: `..` or a `/` would name a sibling of the cache or of `.build/checkouts`.
+    guard isPlainPathComponent(pin.identity) else {
+        return .failure(.unfetchable("the lock's identity \(pin.identity) is not a plain name ([a-z0-9._-], not . or ..)"))
+    }
     // 1. A checkout on disk, matched against the pin by revision.
     if let co = checkoutsDir {
         var base = (pin.location as NSString).lastPathComponent
         if base.hasSuffix(".git") { base.removeLast(4) }
-        for name in [base, pin.identity] {
+        for name in [base, pin.identity] where isPlainPathComponent(name.lowercased()) {
             let d = (co as NSString).appendingPathComponent(name)
             guard fm.fileExists(atPath: d + "/Package.swift") || fm.fileExists(atPath: d + "/.git") else { continue }
             guard let rev = checkoutRevisionAsData(d) else {
@@ -179,7 +191,10 @@ public func obtainSource(pin: TyperPin?, location: String, checkoutsDir: String?
     let tmp = dest + ".partial-\(UUID().uuidString.prefix(8))"
     let g = anonymousGitArgs(), env = anonymousGitEnv()
     func git(_ args: [String], in cwd: String) -> ToolResult? {
-        try? runToolchain([gitPath] + g + args, extraEnv: env, inheritKeys: ["PATH", "HOME", "TMPDIR", "LANG"], cwd: cwd, timeout: 600)
+        // `forbiddenRoots` = the scanned tree (Fable T1a A.3): a `--cache` the operator points INSIDE the tree gives git a
+        // working directory there, and the same guard every toolchain job runs under then refuses it.
+        try? runToolchain([gitPath] + g + args, extraEnv: env, inheritKeys: ["PATH", "HOME", "TMPDIR", "LANG"], cwd: cwd,
+                          forbiddenRoots: forbiddenRoots, timeout: 600)
     }
     defer { try? fm.removeItem(atPath: tmp) }
     guard let r1 = git(["init", "--quiet", "--template=", tmp], in: cacheDir), r1.status == 0,

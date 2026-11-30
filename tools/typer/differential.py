@@ -12,7 +12,9 @@ For each package it makes TWO throwaway copies of the pinned source:
 The dependency revisions are therefore held constant across the two arms; the build copy's own `.build/checkouts`
 revisions are checked against the lock and any disagreement is reported (it would not be a measurement).
 
-usage: differential.py --candor BIN --pool DIR --out DIR [--reader-dir UMBRELLA/bin] [--jobs N] [--keep] [pkg ...]
+usage: differential.py --candor BIN --pool DIR --out DIR [--reader-dir UMBRELLA/bin] [--jobs N] [--keep]
+                       [--build-flags "-Xswiftc -disable-batch-mode"] [pkg ...]
+--build-flags adds words to the BUILD arm's `swift build` only (the R2082 batch-partition control, T1b).
 Writes <out>/<pkg>/{plan.txt,store.txt,store.json,typer.json,build.log} and <out>/SUMMARY.tsv.
 """
 import json, os, shutil, subprocess, sys, time
@@ -55,7 +57,8 @@ def main(argv):
     reader = g('--reader-dir', os.path.join(os.environ.get('CANDOR_UMBRELLA', ''), 'bin'))
     jobs = g('--jobs', '4')
     keep = '--keep' in argv
-    flagged = {g(k) for k in ('--candor', '--pool', '--out', '--reader-dir', '--jobs')}
+    build_flags = (g('--build-flags', '') or '').split()
+    flagged = {g(k) for k in ('--candor', '--pool', '--out', '--reader-dir', '--jobs', '--build-flags')}
     names = [a for a in argv[1:] if not a.startswith('--') and a not in flagged] or sorted(
         n for n in os.listdir(pool) if os.path.isfile(os.path.join(pool, n, 'Package.swift')))
     os.makedirs(out, exist_ok=True)
@@ -90,7 +93,7 @@ def main(argv):
             lock_origin = 'generated-by-instrument' if os.path.exists(lock) else 'resolve-failed'
         if os.path.exists(lock):
             shutil.copy(lock, os.path.join(ccopy, 'Package.resolved'))
-        rc_b, tb = sh(['swift', 'build', '-j', jobs], bcopy, log, env=env, timeout=5400)
+        rc_b, tb = sh(['swift', 'build', '-j', jobs] + build_flags, bcopy, log, env=env, timeout=5400)
         bstore = find_store(bcopy)
         # candor arm
         cstore, cwork = os.path.join(d, 'candor-store'), os.path.join(d, 'candor-work')

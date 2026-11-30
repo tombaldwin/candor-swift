@@ -169,9 +169,10 @@ if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "privacy-manife
 if CommandLine.arguments.count >= 2, CommandLine.arguments[1] == "gate" {
     runGateReportCLI(CommandLine.arguments)
 }
-// EXPERIMENTAL (typer lane T1a, SPEC §2.3 ⟨0.45⟩ DRAFT): the zero-execution SwiftPM planner — `typer-manifest`,
-// `typer-plan`, `typer-index` (TyperCLI.swift). Separate subcommands, so the scan below and its report are untouched.
-if CommandLine.arguments.count >= 2, CommandLine.arguments[1].hasPrefix("typer-") {
+// EXPERIMENTAL (typer lanes T1a/T1b, SPEC §2.3 ⟨0.45⟩ DRAFT): the zero-execution typer's subcommands (TyperCLI.swift).
+// Separate subcommands, so the scan below and its report are untouched. Matched EXACTLY (SOUNDNESS R2093): a prefix
+// match sent a scan of a directory named `typer-…` to the typer's usage.
+if CommandLine.arguments.count >= 2, typerSubcommands.contains(CommandLine.arguments[1]) {
     runTyperCLI(CommandLine.arguments)
 }
 
@@ -2837,6 +2838,15 @@ report.switches = Env.consultedSwitches()
 let envelope: [String: Any] = report.toJSON()
 var cg: [String: [String]] = [:]
 for f in allFns { cg[f.qual] = (edges[f.qual] ?? []).sorted() }  // §2.2: EVERY analyzed fn a key
+// Typer lane T1b — the UNIT-KEY PROBE, a measurement trace like `CANDOR_IDENT_PROBE` (IdentProbe.swift): with
+// `CANDOR_UNIT_KEY_PROBE` set, one `IDK <wire key> <file:line:col>` line per analysed unit goes to STDERR, so
+// `candor-swift typer-usrmap` can join the compiler's `def` occurrences to today's wire keys (DESIGN §1.5). Off by
+// default; it never feeds a decision and writes no report byte. It calls nothing in Sources/CandorCore/Typer/.
+if Env.trace("CANDOR_UNIT_KEY_PROBE") {
+    var lines = ""
+    for f in allFns { lines += "IDK\t\(f.qual)\t\(f.loc)\n" }
+    FileHandle.standardError.write(lines.data(using: .utf8)!)
+}
 
 // Family filename shape `<prefix>.<pkg>.Swift.json` — what candor_report::report_files DISCOVERS,
 // so the unmodified candor-query binary works on Swift reports (this engine's whole consumption

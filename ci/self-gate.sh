@@ -68,7 +68,8 @@ TyperCompiler.compileAll
 TyperCompiler.driverJobs
 TyperCompiler.runJobs
 runTyperCLI
-runTyperPlanCLI"
+runTyperPlanCLI
+runTyperTier0CLI"
 
 "$BIN" "$ROOT/Sources" --out "$WS/self" --policy "$ROOT/.candor/policy" > "$WS/scan.log" 2>&1
 gate_rc=$?
@@ -134,7 +135,44 @@ if [ "$actual_sites" != "$(printf '%s' "$EXPECTED_SPAWN_SITES" | sort)" ]; then
   echo "              it — this inventory is the only thing that can. Justify it, then update the list."
 fi
 
-if [ "$gate_rc" -eq 0 ] && [ "$spawn_rc" -eq 0 ] && [ "$src_rc" -eq 0 ]; then
+# ── THE TYPER STAYS OFF THE SCAN PATH (Fable's T1a merge review §B; typer lanes T1a/T1b) ────────────────────────────────
+# Until T2a decides who launches the typer (with rust's), the scan path must acquire NO call into Sources/CandorCore/Typer/.
+# Every top-level name declared there, or in the typer's own CLI files (Sources/candor-swift/Typer*.swift), may be
+# referenced only from those files — and from main.swift's one dispatch line (`typerSubcommands` / `runTyperCLI`). Comments
+# and string literals are stripped first. Shown able to fail: a `TyperPlanner(` added to Driver.swift trips it.
+python3 - "$ROOT" <<'PY'
+import glob, os, re, sys
+root = sys.argv[1]
+def strip(t):
+    t = re.sub(r'"""[\s\S]*?"""', '""', t)
+    t = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', t)
+    return re.sub(r'//[^\n]*', '', t)
+typer_files = glob.glob(os.path.join(root, 'Sources/CandorCore/Typer/*.swift')) + glob.glob(os.path.join(root, 'Sources/candor-swift/Typer*.swift'))
+decl = re.compile(r'^(?:@\w+\s+)*(?:public |open |internal |fileprivate |private |final )*(?:func|struct|class|enum|let|var|protocol|typealias|actor)\s+([A-Za-z_][A-Za-z0-9_]*)', re.M)
+names = set()
+for f in typer_files:
+    names |= set(decl.findall(strip(open(f).read())))
+allowed_main = {'typerSubcommands', 'runTyperCLI'}
+bad = []
+for f in glob.glob(os.path.join(root, 'Sources/**/*.swift'), recursive=True):
+    if f in typer_files:
+        continue
+    t = strip(open(f).read())
+    for n in sorted(names):
+        if f.endswith('/candor-swift/main.swift') and n in allowed_main:
+            continue
+        for m in re.finditer(r'(?<![A-Za-z0-9_.])%s\b' % re.escape(n), t):
+            bad.append('%s:%d %s' % (os.path.relpath(f, root), t[:m.start()].count('\n') + 1, n))
+for b in bad:
+    print('  AS-TYPER-001  %s — the scan path references the typer (Sources/CandorCore/Typer/ or its CLI).' % b)
+if bad:
+    print('                The typer stays off the scan path until T2a records who launches it.')
+print('self-gate: typer isolation — %d typer name(s), %d scan-path reference(s)' % (len(names), len(bad)))
+sys.exit(1 if bad or not names else 0)
+PY
+typer_rc=$?
+
+if [ "$gate_rc" -eq 0 ] && [ "$spawn_rc" -eq 0 ] && [ "$src_rc" -eq 0 ] && [ "$typer_rc" -eq 0 ]; then
   echo "self-gate: OK — candor-swift reaches no Net/Db directly, and spawns a process only where it declares it does"
   exit 0
 fi
@@ -147,7 +185,7 @@ fi
 # AS-EFF-006 violation was announced as "not a violation, the boundary was never judged" and
 # the FAILED line below became unreachable — the could-not-evaluate collapse INVERTED, by the
 # change that fixed it in the other direction.
-if [ "$gate_rc" -eq 2 ] && [ "$spawn_rc" -eq 0 ]; then
+if [ "$gate_rc" -eq 2 ] && [ "$spawn_rc" -eq 0 ] && [ "$typer_rc" -eq 0 ]; then
   echo "self-gate: COULD NOT EVALUATE — candor-swift exited 2 over its own sources (the boundary was never"
   echo "  judged, so this is not a clean result and not a violation). Fix the input, then re-run."
   exit 2
@@ -155,4 +193,5 @@ fi
 [ "$gate_rc" -ne 0 ] && echo "self-gate: FAILED — the declared boundary in .candor/policy is red (exit $gate_rc)"
 [ "$spawn_rc" -ne 0 ] && echo "self-gate: FAILED — the Exec/Ipc set does not match the declared subprocess list"
 [ "$src_rc" -ne 0 ] && echo "self-gate: FAILED — the subprocess call-site inventory moved"
+[ "$typer_rc" -ne 0 ] && echo "self-gate: FAILED — the scan path references the typer"
 exit 1

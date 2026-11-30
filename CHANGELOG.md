@@ -10,6 +10,25 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+- **Typer lane T1b (SPEC §2.3 ⟨0.45⟩ DRAFT): the Swift libIndexStore reader, the resolution oracle, and four T1a fixes. No
+  report change: the scan never calls the typer (ci/self-gate.sh now pins that), and its output is byte-identical.**
+  - `typer-read` is a Swift libIndexStore reader (dlopen of the operator's toolchain copy) whose output is byte-identical to
+    the umbrella's Python reader (`tools/typer/reader_equal.py`); `typer-oracle` measures the three-valued, multi-unit
+    oracle over a store: positive `#if` arm activity under the plan's configuration, configuration dependence (rule 2),
+    the outermost-expression quarantine around each compiler error (rule 5), model-edge tags and the removal licence;
+    `typer-usrmap` lists the USR→wire-key map's misses and collisions; `typer-tier0` types a flat directory or one file.
+  - **The unsafeFlags allowlist no longer admits `-I`/`-F` (invariant fix).** A tree `.swiftinterface` under such a path
+    carries its own `swift-module-flags` line; with `-plugin-path` there and a macro DECLARED in the interface, the
+    frontend loaded a library from that directory (measured: a seed library's constructor ran on 7c6031cb; it does not
+    run now). Imports that needed the path now fail loudly at the site.
+  - SOUNDNESS R2093: the `typer-*` subcommands are matched exactly (a scan of a directory named `typer-…` scans).
+  - SOUNDNESS R2085 (refinement): an unread package reachable only through a trait-conditioned edge no read package
+    enables no longer makes traits unknowable (`CANDOR_TYPER_R2085_REFINE_OFF=1` restores T1a's rule).
+  - SOUNDNESS R2091: an environment-gated manifest is evaluated both ways; every probe that changes the plan is disclosed.
+  - Nits from the T1a review: git runs under the scanned tree as a forbidden root, a lock identity must be a plain path
+    component, and a frontend job has a memory ceiling (`CANDOR_TYPER_JOB_MEMORY_MB`, default 6 GiB).
+  - `CANDOR_UNIT_KEY_PROBE` (a trace, off by default) prints every unit's wire key and location for `typer-usrmap`.
+
 - **Typer lane T1a (SPEC §2.3 ⟨0.45⟩ DRAFT S-A/S-F/S-G): the zero-execution SwiftPM planner, as experimental `typer-manifest`,
   `typer-plan` and `typer-index` subcommands. No report change: the scan and its output are byte-identical.**
   `Package.swift` is read as DATA by an evaluator with S-G's four properties (no observation primitive, termination by

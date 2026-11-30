@@ -15,6 +15,10 @@ on:
         description: 'comma-separated pool names (empty = the whole pinned pool)'
         required: false
         default: ''
+      partition_control:
+        description: 'R2082 control: run only the batch-partition control job (true/false)'
+        required: false
+        default: 'false'
   push:
     branches: ['lane/**']
     paths: ['Sources/CandorCore/Typer/**', 'tools/typer/**', 'Tests/Fixtures/TyperSeeds/**', '.github/workflows/typer-planner-diff.yml']
@@ -26,7 +30,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # SOUNDNESS R2082 (T1b): the build arm re-run under three batch partitions, the candor arm unchanged. Dispatch with
+  # partition_control=true; it never runs on push.
+  partition-control:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.partition_control == 'true'
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v6
+      - name: Umbrella (the libIndexStore reader)
+        run: git clone --depth 1 https://github.com/tombaldwin/candor ../candor
+      - name: Build candor-swift
+        run: swift build -c release
+      - name: Three build-arm partitions
+        run: |
+          set -uo pipefail
+          swift --version
+          W="$RUNNER_TEMP/pc"; mkdir -p "$W/pool"
+          for n in ReactiveSwift RxSwift swift-collections; do
+            url=$(awk -F '\t' -v n="$n" '$1==n {print $2}' tools/typer/pool.tsv); commit=$(awk -F '\t' -v n="$n" '$1==n {print $3}' tools/typer/pool.tsv)
+            git clone --quiet --filter=blob:none --no-checkout "$url" "$W/pool/$n" && git -C "$W/pool/$n" -c advice.detachedHead=false checkout --quiet "$commit"
+          done
+          B="$PWD/.build/release/candor-swift"
+          python3 -I tools/typer/differential.py --candor "$B" --pool "$W/pool" --out "$W/out/batch" --reader-dir "$PWD/../candor/bin" --jobs 3 ReactiveSwift RxSwift swift-collections
+          python3 -I tools/typer/differential.py --candor "$B" --pool "$W/pool" --out "$W/out/nobatch" --reader-dir "$PWD/../candor/bin" --jobs 3 --build-flags "-Xswiftc -disable-batch-mode" ReactiveSwift RxSwift swift-collections
+          python3 -I tools/typer/differential.py --candor "$B" --pool "$W/pool" --out "$W/out/onebatch" --reader-dir "$PWD/../candor/bin" --jobs 3 --build-flags "-Xswiftc -driver-batch-count -Xswiftc 1" ReactiveSwift RxSwift swift-collections
+          python3 -I tools/typer/partition_control.py batch="$W/out/batch" nobatch="$W/out/nobatch" onebatch="$W/out/onebatch" | tee "$W/out/partition-control.txt"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: partition-control
+          path: |
+            ${{ runner.temp }}/pc/out/partition-control.txt
+            ${{ runner.temp }}/pc/out/**/store.json
+            ${{ runner.temp }}/pc/out/**/SUMMARY.tsv
+            ${{ runner.temp }}/pc/out/**/build.log
+          if-no-files-found: warn
+
   planner-diff:
+    if: github.event.inputs.partition_control != 'true'
     runs-on: macos-15
     timeout-minutes: 240
     steps:

@@ -28,6 +28,12 @@ public struct CompiledModule: Codable, Equatable, Sendable {
     /// Files with NO typed region in this run (S-F `untyped:typer-failed`): the module's one-job index pass crashed the
     /// frontend and the per-file fallback crashed on these too. Every other file of the module is typed.
     public var untypedFiles: [String] = []
+    /// Every compiler error position of this module's own jobs (T1b: the oracle's quarantine, DESIGN §1.4 rule 5).
+    public var errorLocations: [TyperErrorLocation] = []
+}
+
+public struct TyperErrorLocation: Codable, Equatable, Sendable {
+    public var file: String, line: Int, col: Int, message: String
 }
 
 public struct TyperIndexResult: Codable, Sendable {
@@ -171,7 +177,7 @@ public final class TyperCompiler {
         for (i, j) in jobsList.enumerated() {
             let wd = work, fr = forbiddenRoots
             q.addOperation {
-                do { col.put(i, try runToolchain(j, cwd: wd, forbiddenRoots: fr, timeout: timeout)) }
+                do { col.put(i, try runToolchain(j, cwd: wd, forbiddenRoots: fr, timeout: timeout, memoryLimitBytes: typerJobMemoryLimitBytes())) }
                 catch { col.fail(i, "\(error)") }
             }
         }
@@ -212,6 +218,13 @@ public final class TyperCompiler {
             var status = "typed", reason: String? = nil, errors = 0, diags: [String] = []
             var selfCheck = "ok"
             var untypedFiles: [String] = []
+            var errLocs: [TyperErrorLocation] = []
+            func noteErrors(_ stderr: String) {
+                for e in parseCompilerErrorLocations(stderr) {
+                    let loc = TyperErrorLocation(file: e.file, line: e.line, col: e.col, message: String(e.message.prefix(200)))
+                    if !errLocs.contains(loc) { errLocs.append(loc) }
+                }
+            }
             do {
                 // emit-module
                 let emitArgs = Array(common.prefix(1)) + ["-emit-module", "-emit-module-path", "\(modsDir)/\(m.name)/\(m.name).swiftmodule",
@@ -233,9 +246,11 @@ public final class TyperCompiler {
                 }
                 let ecol = runJobs(ejobs, timeout: 900)
                 for (_, r) in ecol.results.sorted(by: { $0.key < $1.key }) {
+                    noteErrors(r.stderr)
                     errors += r.stderr.components(separatedBy: "error:").count - 1
                     diags += r.stderr.split(separator: "\n").filter { $0.contains("error:") }.prefix(5).map(String.init)
                     if r.timedOut { throw TyperCompileRefusal("typer-failed: emit-module timed out") }
+                    if r.memoryExceeded { throw TyperCompileRefusal("typer-failed: emit-module passed the job memory limit") }
                 }
                 if !ecol.failures.isEmpty { throw TyperCompileRefusal("typer-failed: \(ecol.failures.values.first!)") }
                 // typecheck + index, one unit per primary file
@@ -276,11 +291,16 @@ public final class TyperCompiler {
                         throw TyperCompileRefusal("typer-failed: the driver planned \(djobs.count) job(s) for \(files.count) file(s)")
                     }
                     var job = base
-                    for f in files { job += ["-primary-file", f] }
-                    for _ in files { job += ["-o", "/dev/null"] }
+                    // INSTRUMENT ONLY (SOUNDNESS R2082 control): `CANDOR_TYPER_PRIMARY_ORDER=reverse`, set by the operator,
+                    // reverses the primary order inside the one job, to measure whether an implicit witness's recorded
+                    // conformance follows request order. Unset, the order is the plan's (sorted).
+                    let ordered = Env.operatorValue("CANDOR_TYPER_PRIMARY_ORDER") == "reverse" ? Array(files.reversed()) : files
+                    for f in ordered { job += ["-primary-file", f] }
+                    for _ in ordered { job += ["-o", "/dev/null"] }
                     // SHORT and unique: a unit's file name is derived from this path, and a long one fails to write
                     // ("writing index unit file: failed to create temporary file", measured on deep cache paths).
-                    for (i, f) in files.enumerated() {
+                    for f in ordered {
+                        let i = files.firstIndex(of: f)!
                         job += ["-index-unit-output-path", "/candor-typer/\(c99name(m.package))/\(m.name)/\(i)-\((f as NSString).lastPathComponent).o"]
                     }
                     job += ["-emit-loaded-module-trace-path", "\(traceDir)/index.json"]
@@ -323,10 +343,12 @@ public final class TyperCompiler {
                             try? r.stderr.write(toFile: (work as NSString).appendingPathComponent("crash-\(m.name).txt"), atomically: true, encoding: .utf8)
                         }
                     }
+                    noteErrors(r.stderr)
                     let e = r.stderr.components(separatedBy: "error:").count - 1
                     typeErrors += e
                     if e > 0 { diags += r.stderr.split(separator: "\n").filter { $0.contains("error:") }.prefix(3).map(String.init) }
                     if r.timedOut { throw TyperCompileRefusal("typer-failed: a type-check job timed out") }
+                    if r.memoryExceeded { throw TyperCompileRefusal("typer-failed: a type-check job passed the job memory limit") }
                 }
                 if !tcol.failures.isEmpty { throw TyperCompileRefusal("typer-failed: \(tcol.failures.values.first!)") }
                 if tcol.results.values.contains(where: { $0.stderr.contains("writing index unit file") || $0.stderr.contains("writing index record") }) {
@@ -376,7 +398,7 @@ public final class TyperCompiler {
             if status.hasPrefix("untyped") { refused[m.name] = status }
             out.append(CompiledModule(name: m.name, status: status, reason: reason, files: files.count, errorCount: errors,
                                       diagnostics: Array(diags.prefix(8)), seconds: Date().timeIntervalSince(t0), selfCheck: selfCheck,
-                                      untypedFiles: untypedFiles))
+                                      untypedFiles: untypedFiles, errorLocations: errLocs))
         }
         return out
     }

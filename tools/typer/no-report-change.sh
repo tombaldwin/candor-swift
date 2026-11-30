@@ -8,6 +8,9 @@
 set -uo pipefail
 BASE="$1"; HEAD="$2"; WORK="$3"; shift 3
 [ "$(shasum -a 256 "$BASE" | cut -d' ' -f1)" != "$(shasum -a 256 "$HEAD" | cut -d' ' -f1)" ] || { echo "the two arms are the same binary: not a comparison"; exit 3; }
+# A tree that does not exist gives the same error on both arms and would read "identical": refuse it (measured: 16 dead
+# fixture paths in the T1a join's list read as identical).
+for t in "$@"; do [ -e "$t" ] || { echo "no-report-change: tree $t does not exist: not a measurement"; exit 3; }; done
 rm -rf "${WORK:?}"; mkdir -p "$WORK"
 n=0; bad=0
 for t in "$@"; do
