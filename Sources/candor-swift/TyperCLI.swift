@@ -10,11 +10,18 @@ import Foundation
 //   typer-index <pkg-dir> --store S [--offline] [--cache DIR] [--jobs N]
 //                                    plan, then type-check and index every planned module through the driver
 
+/// The typer's subcommands, matched EXACTLY by main.swift (SOUNDNESS R2093).
+let typerSubcommands: Set<String> = ["typer-manifest", "typer-plan", "typer-index", "typer-read", "typer-oracle", "typer-usrmap", "typer-tier0"]
+
 func typerUsage() -> Never {
     FileHandle.standardError.write(Data("""
     usage: candor-swift typer-manifest <package-dir>...
            candor-swift typer-plan <package-dir> [--offline] [--cache DIR]
            candor-swift typer-index <package-dir> --store DIR [--offline] [--cache DIR] [--jobs N]
+           candor-swift typer-read <store-dir> [--src-prefix DIR] [--out FILE.jsonl]
+           candor-swift typer-oracle <typer-index.json> [--out FILE.json] [--sites FILE.tsv]
+           candor-swift typer-usrmap <typer-index.json> --keys IDK.txt --root DIR [--out FILE.json]
+           candor-swift typer-tier0 <dir-or-file>... --work DIR [--jobs N]
 
     """.utf8))
     exit(2)
@@ -34,11 +41,14 @@ func runTyperCLI(_ argv: [String]) -> Never {
     var i = 2
     while i < argv.count {
         let a = argv[i]
-        if ["--cache", "--store", "--jobs", "--work"].contains(a), i + 1 < argv.count { opts[a] = argv[i + 1]; i += 2; continue }
+        if ["--cache", "--store", "--jobs", "--work", "--out", "--src-prefix", "--sites", "--keys", "--root"].contains(a), i + 1 < argv.count {
+            opts[a] = argv[i + 1]; i += 2; continue
+        }
         if a.hasPrefix("--") { flags.insert(a); i += 1; continue }
         positional.append(a); i += 1
     }
     guard !positional.isEmpty else { typerUsage() }
+    if sub == "typer-read" { runTyperReadCLI(store: positional[0], opts: opts) }
     let scratch = typerScratch()
     defer { try? FileManager.default.removeItem(atPath: scratch) }
     let tc: TyperToolchain
@@ -60,6 +70,12 @@ func runTyperCLI(_ argv: [String]) -> Never {
             } catch { print("\(dir)\tERROR\t\(error)"); rc = 2 }
         }
         exit(rc)
+    case "typer-oracle":
+        runTyperOracleCLI(indexJSON: positional[0], opts: opts, toolchain: tc)
+    case "typer-usrmap":
+        runTyperUSRMapCLI(indexJSON: positional[0], opts: opts, toolchain: tc)
+    case "typer-tier0":
+        runTyperTier0CLI(paths: positional, opts: opts, toolchain: tc, scratch: scratch)
     default:
         runTyperPlanCLI(sub: sub, dir: positional[0], opts: opts, flags: flags, toolchain: tc, scratch: scratch)
     }

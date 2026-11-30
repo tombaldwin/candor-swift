@@ -18,6 +18,12 @@ import Foundation
 // A refused module's status propagates to every module that depends on it: a file importing a module candor did not
 // compile is typed against nothing, and the compiler would bind the import elsewhere or fail.
 
+/// Kill switches for non-additive typer changes (operator-set only, through `Env`).
+public enum CandorTyperKill {
+    /// `CANDOR_TYPER_R2085_REFINE_OFF=1` restores T1a's "every condition taken as true" reachability.
+    public static var r2085Refinement: Bool { Env.operatorValue("CANDOR_TYPER_R2085_REFINE_OFF") == "1" }
+}
+
 public struct PlannedModule: Codable, Equatable, Sendable {
     public var name: String                 // the c99 module name
     public var target: String
@@ -37,6 +43,9 @@ public struct PlannedModule: Codable, Equatable, Sendable {
     public var disclosures: [String]
     public var status: String               // "planned" or "untyped:<cause>"
     public var reason: String?              // the human-channel detail of a refusal
+    public init(name: String, target: String, package: String, targetType: String, language: String, sources: [String], generatedSources: [String], dependencies: [String], swiftFlags: [String], languageMode: String, deploymentTarget: String, includeDir: String?, moduleMap: String?, hasResources: Bool, droppedFlags: [String], disclosures: [String], status: String, reason: String?) {
+        self.name = name; self.target = target; self.package = package; self.targetType = targetType; self.language = language; self.sources = sources; self.generatedSources = generatedSources; self.dependencies = dependencies; self.swiftFlags = swiftFlags; self.languageMode = languageMode; self.deploymentTarget = deploymentTarget; self.includeDir = includeDir; self.moduleMap = moduleMap; self.hasResources = hasResources; self.droppedFlags = droppedFlags; self.disclosures = disclosures; self.status = status; self.reason = reason
+    }
 }
 
 public struct PlannedPackage: Codable, Equatable, Sendable {
@@ -50,6 +59,10 @@ public struct PlannedPackage: Codable, Equatable, Sendable {
     public var status: String
     public var reason: String?
     public var environmentReads: [String]
+    /// SOUNDNESS R2091 — each environment probe that changes this package's evaluated targets, products, dependencies,
+    /// settings or traits, as `KEY=value: what changed`. The plan is the EMPTY-environment arm (S-A); a non-empty list says
+    /// the other arm would plan differently, and the plan's `disclosures` carries it.
+    public var environmentArms: [String] = []
 }
 
 public struct TyperPlan: Codable, Equatable, Sendable {
@@ -64,6 +77,9 @@ public struct TyperPlan: Codable, Equatable, Sendable {
     public var modules: [PlannedModule]      // in dependency order
     public var ignoredTreeSettings: [String]
     public var disclosures: [String]
+    public init(root: String, typer: String, target: String, sdk: String?, planLevel: String, environmentAssumed: [String: String], configuration: [String], packages: [PlannedPackage], modules: [PlannedModule], ignoredTreeSettings: [String], disclosures: [String]) {
+        self.root = root; self.typer = typer; self.target = target; self.sdk = sdk; self.planLevel = planLevel; self.environmentAssumed = environmentAssumed; self.configuration = configuration; self.packages = packages; self.modules = modules; self.ignoredTreeSettings = ignoredTreeSettings; self.disclosures = disclosures
+    }
 }
 
 public struct TyperPlanOptions: Sendable {
@@ -93,7 +109,7 @@ let opaqueDirExtensions: Set<String> = ["xcassets", "xcdatamodeld", "xcdatamodel
 
 /// realpath(3): every symlink resolved, nil when the path does not exist. (NSString's `resolvingSymlinksInPath` and
 /// `standardizingPath` also strip a leading `/private` on Darwin, which makes prefix tests disagree.)
-func realPath(_ p: String) -> String? {
+public func realPath(_ p: String) -> String? {
     guard let r = realpath(p, nil) else { return nil }
     defer { free(r) }
     return String(cString: r)
@@ -155,7 +171,7 @@ public func admitUnsafeFlags(_ flags: [String], confinedTo roots: [String]) -> (
     let plain: Set<String> = ["-warnings-as-errors", "-suppress-warnings", "-w", "-enable-bare-slash-regex",
                               "-enable-library-evolution", "-enable-testing", "-require-explicit-availability"]
     var i = 0
-    func confined(_ p: String) -> Bool { p.hasPrefix("/") ? roots.contains { isInside(p, $0) } : !p.contains("..") }
+    _ = roots
     while i < flags.count {
         let f = flags[i]
         let next = i + 1 < flags.count ? flags[i + 1] : nil
@@ -168,10 +184,13 @@ public func admitUnsafeFlags(_ flags: [String], confinedTo roots: [String]) -> (
         if f == "-Xfrontend", let n = next, harmlessFrontend.contains(n) || n.hasPrefix("-warn-long-") {
             admitted += [f, n]; i += 2; continue
         }
-        if (f == "-I" || f == "-F"), let n = next, confined(n) { admitted += [f, n]; i += 2; continue }
-        if (f.hasPrefix("-I") || f.hasPrefix("-F")) && f.count > 2 && confined(String(f.dropFirst(2))) { admitted.append(f); i += 1; continue }
+        // `-I`/`-F` are NOT admitted (Fable T1a review §A.7, measured in T1b): a `.swiftinterface` the tree places under such
+        // a path carries its own `// swift-module-flags:` line, and the frontend honours a `-plugin-path` there: a macro the
+        // interface merely DECLARES makes it load the plugin library from that directory — the seed's library constructor
+        // RAN, through `-I` and through a `-F` framework, with no macro use anywhere. `verifyFrontendJob` sees only the outer command line, so the only safe answer is to give the compiler no
+        // search path the tree chose. An import that needed one then fails loudly at the site (disclosed), never silently.
         // A dropped flag's operand goes with it when it is not itself a flag.
-        if let n = next, !n.hasPrefix("-"), ["-Xfrontend", "-Xcc", "-Xllvm", "-Xlinker", "-load-plugin-library",
+        if let n = next, !n.hasPrefix("-"), ["-Xfrontend", "-Xcc", "-Xllvm", "-Xlinker", "-I", "-F", "-Fsystem", "-Isystem", "-load-plugin-library",
                                              "-load-plugin-executable", "-plugin-path", "-external-plugin-path"].contains(f) {
             dropped.append("\(f) \(n)"); i += 2; continue
         }
@@ -188,6 +207,7 @@ struct PkgNode {
     var revision: String?
     var failure: (cause: String, reason: String)?
     var traits: Set<String> = []
+    var environmentArms: [String] = []
 }
 
 public final class TyperPlanner {
@@ -233,6 +253,63 @@ public final class TyperPlanner {
         }
     }
 
+    /// SOUNDNESS R2091 — evaluate an environment-gated manifest BOTH ways. The plan is the empty-environment arm (S-A);
+    /// here each key the manifest read is set, one at a time, to "1" and to each string literal the manifest compares
+    /// against (`== "x"`, `!= "x"`, `case "x"`), and every probe whose evaluated package differs (targets, products,
+    /// dependencies, settings, traits) is returned with what changed. Still data only: the probe values are candor's, the
+    /// operator's environment is never consulted, and a probe that leaves the subset is reported as such.
+    func environmentArms(dir: String, model m: EvaluatedPackage) -> [String] {
+        let keys = Array(Set(m.environmentReads)).sorted().prefix(16)
+        guard !keys.isEmpty else { return [] }
+        var literals: [String] = []
+        if let src = try? String(contentsOfFile: (dir as NSString).appendingPathComponent(m.manifestFile), encoding: .utf8) {
+            for pat in [#"[!=]=\s*"([^"\\]{0,64})""#, #""([^"\\]{0,64})"\s*[!=]="#, #"case\s+"([^"\\]{0,64})""#] {
+                guard let re = try? NSRegularExpression(pattern: pat) else { continue }
+                for mm in re.matches(in: src, range: NSRange(src.startIndex..., in: src)) {
+                    if let r = Range(mm.range(at: 1), in: src), !literals.contains(String(src[r])) { literals.append(String(src[r])) }
+                }
+            }
+        }
+        let values = Array((["1"] + literals.filter { $0 != "1" }).prefix(5))
+        func fingerprint(_ p: EvaluatedPackage) -> [String: String] {
+            var q = p; q.environmentReads = []
+            let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]
+            var out: [String: String] = [:]
+            for t in q.targets { out["target \(t.name)"] = String(data: (try? e.encode(t)) ?? Data(), encoding: .utf8) }
+            for pr in q.products { out["product \(pr.name)"] = String(data: (try? e.encode(pr)) ?? Data(), encoding: .utf8) }
+            for d in q.dependencies { out["dependency \(d.identity)"] = String(data: (try? e.encode(d)) ?? Data(), encoding: .utf8) }
+            out["traits"] = String(data: (try? e.encode(q.traits)) ?? Data(), encoding: .utf8)
+            out["defaultTraits"] = q.defaultTraits.joined(separator: ",")
+            out["platforms"] = String(data: (try? e.encode(q.platforms)) ?? Data(), encoding: .utf8)
+            out["languageModes"] = (q.swiftLanguageModes ?? []).joined(separator: ",")
+            return out
+        }
+        let base = fingerprint(m)
+        var arms: [String] = []
+        for k in keys {
+            for v in values {
+                var c2 = cfg; c2.operatorEnv[k] = v
+                do {
+                    let p2 = try evaluatePackageManifest(packageDir: dir, config: c2)
+                    let f2 = fingerprint(p2)
+                    let added = f2.keys.filter { base[$0] == nil }.sorted(), removed = base.keys.filter { f2[$0] == nil }.sorted()
+                    let changed = base.keys.filter { f2[$0] != nil && f2[$0] != base[$0] }.sorted()
+                    if added.isEmpty && removed.isEmpty && changed.isEmpty { continue }
+                    var what: [String] = []
+                    if !added.isEmpty { what.append("adds " + added.joined(separator: ", ")) }
+                    if !removed.isEmpty { what.append("drops " + removed.joined(separator: ", ")) }
+                    if !changed.isEmpty { what.append("changes " + changed.joined(separator: ", ")) }
+                    arms.append("\(k)=\(v): " + what.joined(separator: "; "))
+                } catch let r as ManifestRefusal {
+                    arms.append("\(k)=\(v): the manifest leaves the evaluator's subset in that arm (\(r.reason))")
+                } catch {
+                    arms.append("\(k)=\(v): \(error)")
+                }
+            }
+        }
+        return arms
+    }
+
     /// S-G property 3: every path the manifest chooses stays inside the package, symlinks followed.
     func confinementViolation(_ m: EvaluatedPackage, dir: String) -> String? {
         for t in m.targets {
@@ -267,6 +344,7 @@ public final class TyperPlanner {
         let rootId = swiftPMIdentity(rootDir)
         pkgs[rootId] = PkgNode(identity: rootId, dir: rootDir, model: rm, origin: "root", revision: nil,
                                failure: rfail.map { (cause: $0.0, reason: $0.1) })
+        if let rm { pkgs[rootId]!.environmentArms = environmentArms(dir: rootDir, model: rm) }
         order = [rootId]
         guard let rm else { return }
         let resolvedPath = (rootDir as NSString).appendingPathComponent("Package.resolved")
@@ -291,7 +369,7 @@ public final class TyperPlanner {
                 }
             case .sourceControl:
                 switch obtainSource(pin: pins[dep.identity], location: dep.location, checkoutsDir: coDir, cacheDir: opts.cacheDir,
-                                    offline: opts.offline, gitPath: opts.gitPath, scratch: opts.generatedDir) {
+                                    offline: opts.offline, gitPath: opts.gitPath, scratch: opts.generatedDir, forbiddenRoots: [rootDir]) {
                 case .success(let src):
                     node = PkgNode(identity: dep.identity, dir: src.dir, model: nil, origin: src.origin, revision: src.revision, failure: nil)
                 case .failure(let f):
@@ -302,6 +380,7 @@ public final class TyperPlanner {
             if node.failure == nil {
                 let (m, fail) = evaluate(node.dir)
                 node.model = m
+                if let m { node.environmentArms = environmentArms(dir: node.dir, model: m) }
                 if let fail { node.failure = (fail.0, fail.1) }
                 if let m { queue += m.dependencies.map { ($0, node.dir) } }
             }
@@ -462,15 +541,24 @@ public final class TyperPlanner {
         if let rm = pkgs[rootId]!.model {
             for t in rm.targets where opts.includeTests || t.type != "test" { wanted.append((rootId, t.name)) }
         }
-        // Packages the wanted targets can reach through product dependencies (every condition taken as true, the
-        // over-approximation): an UNREAD one among them may enable traits; one nothing reaches (a declared dependency
-        // no used product needs, which SwiftPM does not even pin) cannot.
+        // Packages the wanted targets can reach through product dependencies: an UNREAD one among them may enable traits;
+        // one nothing reaches (a declared dependency no used product needs, which SwiftPM does not even pin) cannot.
+        //
+        // R2085 refinement (T1b): an edge is followed only when its condition HOLDS under the trait sets computed from
+        // the packages candor DID read (`computeTraits`, the least fixpoint without any unread package's requests). This
+        // is exact, not an approximation: an unread package can raise a trait only once it is in the graph, and it enters
+        // the graph only through an edge whose condition holds. If no unread package is reachable under that fixpoint,
+        // the fixpoint is closed under the full system, so it IS SwiftPM's assignment. If one is reachable, every
+        // trait-declaring package stays refused as before. (Measured: vapor reaches its unpinned Yams only through
+        // swift-configuration's `.when(traits: ["YAML"])`, which no read package enables.) Platform and configuration
+        // conditions are the plan's, as everywhere else in the planner.
         var reachableUnread: [String] = []
         do {
             var seenPkgs = Set<String>([rootId]), work: [(String, String)] = wanted, seenT = Set<String>()
             while let (pid, tn) = work.popLast() {
                 guard seenT.insert("\(pid)/\(tn)").inserted, let pm = pkgs[pid]?.model, let t = pm.targets.first(where: { $0.name == tn }) else { continue }
-                for d in t.dependencies {
+                let ptraits = pkgs[pid]?.traits ?? []
+                for d in t.dependencies where conditionHolds(d.condition, traits: ptraits) || CandorTyperKill.r2085Refinement {
                     switch d.kind {
                     case .target: work.append((pid, d.name))
                     case .byName, .product:
@@ -663,12 +751,17 @@ public final class TyperPlanner {
             return finish(mod)
         }
         for (p, t) in wanted { visit(p, t) }
+        for id in order {
+            for arm in pkgs[id]?.environmentArms ?? [] {
+                disclosures.append("environment-gated manifest (\(id)): the plan is the empty-environment arm; with \(arm)")
+            }
+        }
         let packages = order.map { id -> PlannedPackage in
             let n = pkgs[id]!
             return PlannedPackage(identity: id, dir: n.dir, manifestFile: n.model?.manifestFile, toolsVersion: n.model?.toolsVersion,
                                   origin: n.origin, revision: n.revision, enabledTraits: n.traits.sorted(),
                                   status: n.failure.map { "untyped:\($0.cause)" } ?? "planned", reason: n.failure?.reason,
-                                  environmentReads: n.model?.environmentReads ?? [])
+                                  environmentReads: n.model?.environmentReads ?? [], environmentArms: n.environmentArms)
         }
         return TyperPlan(root: rootDir, typer: tc.compilerVersionText, target: "\(tc.targetTriple) \(tc.sdkName ?? "")",
                          sdk: tc.sdk, planLevel: "evaluated", environmentAssumed: cfg.operatorEnv,

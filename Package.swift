@@ -13,9 +13,13 @@ let package = Package(
         // The PURE cores (κ classifier + SwiftSyntax type helpers), factored out of the executable so
         // they can be `@testable import`ed by CandorCoreTests — an executable target cannot. Same lint
         // gate as the executable (-warnings-as-errors on OUR code, not the swift-syntax dependency).
+        // Function-pointer TYPES for the libIndexStore C API (typer lane T1b). Header only; candor-swift never links the
+        // library — the reader dlopens the operator's toolchain copy.
+        .target(name: "CIndexStore"),
         .target(
             name: "CandorCore",
             dependencies: [
+                "CIndexStore",
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 // PackageTargets.swift parses a target's OWN Package.swift to resolve `--target`'s
                 // dependency closure. A structured parse, not a regex: `manifestPackageName` in main.swift
@@ -25,6 +29,8 @@ let package = Package(
                 // The Package.swift-as-data evaluator (Sources/CandorCore/Typer) folds operators before it reads
                 // an expression: SwiftParser leaves `a + b ?? c` as an unfolded sequence.
                 .product(name: "SwiftOperators", package: "swift-syntax"),
+                // The typer's positive arm activity (DESIGN §1.4 rule 2): `#if` evaluated with the PLAN's own defines.
+                .product(name: "SwiftIfConfig", package: "swift-syntax"),
             ],
             swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),

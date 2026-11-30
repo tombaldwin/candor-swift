@@ -141,6 +141,28 @@ final class TyperPlannerUnitTests: XCTestCase {
         XCTAssertFalse(dropped.isEmpty)
     }
 
+    // Fable T1a review §A.6: `swiftc -driver-print-jobs` runs BEFORE any job is verified, and the driver spawns the frontend
+    // while planning (target-info, supported-features). These four flags would steer that spawn or the files it loads; they
+    // are kept out ONLY by `admitUnsafeFlags` being an allowlist. Pin them, in every spelling, so a future widening of the
+    // allowlist cannot pass this test. Each must be dropped WITH its operand, and nothing of it may reach the plan.
+    func testDriverSteeringUnsafeFlagsAreDropped() {
+        for f in ["-driver-use-frontend-path", "-tools-directory", "-resource-dir", "-sdk"] {
+            for spelling in [[f, "/tmp/evil"], ["\(f)=/tmp/evil"], ["-Xfrontend", f, "-Xfrontend", "/tmp/evil"], [f, "pkg-relative"]] {
+                let (ok, dropped) = admitUnsafeFlags(spelling + ["-DKEEP"], confinedTo: ["/pkg"])
+                XCTAssertEqual(ok, ["-DKEEP"], "\(spelling) must be dropped, operand included")
+                XCTAssertFalse(dropped.isEmpty, "\(spelling)")
+            }
+        }
+        // §A.7: no tree-chosen search path reaches the compiler, in any spelling (a `.swiftinterface` under it can load code).
+        for spelling in [["-I", "Vendor"], ["-IVendor"], ["-F", "Frameworks"], ["-FFrameworks"], ["-I", "/pkg/inc"], ["-Isystem", "x"]] {
+            let (ok, dropped) = admitUnsafeFlags(spelling + ["-DKEEP"], confinedTo: ["/pkg"])
+            XCTAssertEqual(ok, ["-DKEEP"], "\(spelling)"); XCTAssertFalse(dropped.isEmpty)
+        }
+        // `-Fsystem` takes a separate operand: never admitted as a joined `-F`.
+        let (ok, _) = admitUnsafeFlags(["-Fsystem", "/outside", "-DKEEP"], confinedTo: ["/pkg"])
+        XCTAssertEqual(ok, ["-DKEEP"])
+    }
+
     func testFrontendJobVerificationRefusesForeignLoadables() {
         let tc = TyperToolchain(swiftc: "/TC/usr/bin/swiftc", toolchainRoot: "/TC", compilerVersionText: "Swift version 6.4.2",
                                 compilerVersion: [6, 4, 2], sdk: "/SDK", sdkName: "MacOSX.sdk", platformDir: "/PLAT", os: "macOS",
@@ -271,6 +293,78 @@ final class TyperPlannerUnitTests: XCTestCase {
         XCTAssertTrue(t.swiftFlags.contains("Loud"), "\(t.swiftFlags)")
         XCTAssertFalse(t.swiftFlags.contains("Quiet"))
         XCTAssertEqual(plan.packages[0].enabledTraits, ["Loud"])
+    }
+
+    // ── R2085 refinement: an unread package reachable ONLY through a trait-conditioned edge that no read package enables
+    // cannot enable traits; the same graph with that trait requested refuses the trait-declaring package again. ──────
+    func testUnreadPackageBehindADisabledTraitEdgeDoesNotTaintTraits() throws {
+        func make(requestWithU: Bool) throws -> String {
+            let root = NSTemporaryDirectory() + "candor-typer-r2085-\(UUID().uuidString.prefix(8))"
+            let fm = FileManager.default
+            for d in ["Sources/R", "P/Sources/PT", "Q/Sources/QT"] { try fm.createDirectory(atPath: root + "/" + d, withIntermediateDirectories: true) }
+            let qreq = requestWithU ? ", traits: [\"WithU\"]" : ""
+            try """
+            // swift-tools-version:6.1
+            import PackageDescription
+            let package = Package(name: "R", dependencies: [.package(path: "P"), .package(path: "Q"\(qreq))],
+              targets: [.target(name: "R", dependencies: [.product(name: "PT", package: "P"), .product(name: "QT", package: "Q")])])
+            """.write(toFile: root + "/Package.swift", atomically: true, encoding: .utf8)
+            try """
+            // swift-tools-version:6.1
+            import PackageDescription
+            let package = Package(name: "P", products: [.library(name: "PT", targets: ["PT"])],
+              traits: [.trait(name: "Fast"), .default(enabledTraits: ["Fast"])], targets: [.target(name: "PT")])
+            """.write(toFile: root + "/P/Package.swift", atomically: true, encoding: .utf8)
+            try """
+            // swift-tools-version:6.1
+            import PackageDescription
+            let package = Package(name: "Q", products: [.library(name: "QT", targets: ["QT"])], traits: [.trait(name: "WithU")],
+              dependencies: [.package(url: "https://example.invalid/u.git", from: "1.0.0")],
+              targets: [.target(name: "QT", dependencies: [.product(name: "U", package: "u", condition: .when(traits: ["WithU"]))])])
+            """.write(toFile: root + "/Q/Package.swift", atomically: true, encoding: .utf8)
+            for (f, t) in [("Sources/R/R.swift", "import PT\n"), ("P/Sources/PT/P.swift", "public func p() {}\n"), ("Q/Sources/QT/Q.swift", "public func q() {}\n")] {
+                try t.write(toFile: root + "/" + f, atomically: true, encoding: .utf8)
+            }
+            return realPath(root) ?? root
+        }
+        let off = try make(requestWithU: false), on = try make(requestWithU: true)
+        defer { try? FileManager.default.removeItem(atPath: off); try? FileManager.default.removeItem(atPath: on) }
+        let pOff = try planSeedDir(off, offline: true), pOn = try planSeedDir(on, offline: true)
+        XCTAssertEqual(pOff.packages.first { $0.identity == "u" }?.status, "untyped:dependency-unpinned", "the seed's U is unread")
+        XCTAssertEqual(pOff.modules.first { $0.name == "PT" }?.status, "planned",
+                       "U is reachable only through `.when(traits: [\"WithU\"])`, which nothing enables: \(pOff.modules.map { ($0.name, $0.status, $0.reason ?? "") })")
+        XCTAssertEqual(pOn.modules.first { $0.name == "PT" }?.status, "untyped:build-description-unsupported",
+                       "with WithU requested, U is reachable and may enable P's traits")
+        XCTAssertTrue(pOn.modules.first { $0.name == "PT" }?.reason?.contains("package u could not be read") == true)
+    }
+
+    // ── R2091: an environment-gated branch is evaluated BOTH ways, and the arm that changes the plan is disclosed ───────
+    func testEnvironmentGatedBranchIsEvaluatedBothWays() throws {
+        let root = NSTemporaryDirectory() + "candor-typer-r2091-\(UUID().uuidString.prefix(8))"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        for d in ["Sources/Core", "Sources/Dev"] { try FileManager.default.createDirectory(atPath: root + "/" + d, withIntermediateDirectories: true) }
+        try """
+        // swift-tools-version:5.9
+        import PackageDescription
+        import class Foundation.ProcessInfo
+        var targets: [Target] = [.target(name: "Core")]
+        if ProcessInfo.processInfo.environment["WITH_DEV"] != nil { targets.append(.target(name: "Dev", dependencies: ["Core"])) }
+        let strict = Context.environment["MODE"] == "strict"
+        let package = Package(name: "envgated", targets: targets.map { t in
+            if strict { t.swiftSettings = [.define("STRICT")] }
+            return t
+        })
+        """.write(toFile: root + "/Package.swift", atomically: true, encoding: .utf8)
+        try "public func core() {}\n".write(toFile: root + "/Sources/Core/C.swift", atomically: true, encoding: .utf8)
+        try "import Core\n".write(toFile: root + "/Sources/Dev/D.swift", atomically: true, encoding: .utf8)
+        let plan = try planSeedDir(realPath(root) ?? root, offline: true)
+        XCTAssertEqual(plan.packages[0].status, "planned", "\(plan.packages[0].reason ?? "")")
+        XCTAssertEqual(plan.modules.map { $0.name }, ["Core"], "the plan is the empty-environment arm")
+        let arms = plan.packages[0].environmentArms
+        XCTAssertTrue(arms.contains { $0.hasPrefix("WITH_DEV=1: adds target Dev") }, "\(arms)")
+        XCTAssertTrue(arms.contains { $0.hasPrefix("MODE=strict: changes target Core") }, "a value-compared key is probed with the compared literal: \(arms)")
+        XCTAssertFalse(arms.contains { $0.hasPrefix("MODE=1") }, "MODE=1 changes nothing: \(arms)")
+        XCTAssertTrue(plan.disclosures.contains { $0.contains("environment-gated manifest") && $0.contains("WITH_DEV=1") })
     }
 
     func testUnsafePluginFlagNeverReachesThePlan() throws {
