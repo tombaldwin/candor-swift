@@ -10,6 +10,8 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+## [0.44.2] — 2026-11-30
+
 - **⚠ SOUNDNESS R2094: the floor hedge (R2047) no longer depends on hash order. A unit with two floor sites of one leaf was disclosed in some runs and silent in others.**
   The floor arm deduped on the reason alone, and a unit's sites are visited in `Set` order, which is seeded per process. Two sites of one leaf share a
   reason but ask different targets (a literal receiver's member can be any same-named member; an implicit member in a case pattern only a static one),
