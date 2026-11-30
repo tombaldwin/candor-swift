@@ -10139,7 +10139,7 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
         for (caller, sites) in floorSitesByFnR2047.sorted(by: { $0.key < $1.key }) {
             let reached = Set((edges[caller] ?? []).map(leafOfQual))
             var asked = Set<String>()
-            for site in sites.sorted(by: { ($0.leaf, $0.root ?? "") < ($1.leaf, $1.root ?? "") }) {
+            for site in sites.sorted(by: { ($0.leaf, $0.root ?? "", $0.typed ? 1 : 0, $0.implicit ? 1 : 0) < ($1.leaf, $1.root ?? "", $1.typed ? 1 : 0, $1.implicit ? 1 : 0) }) {
                 let leaf = site.leaf
                 guard c12OwnLeaves.contains(leaf), let ts = c12OwnLeafQuals[leaf], !ts.isEmpty, !reached.contains(leaf) else { continue }
                 // an implicit `.x` in a case pattern names a STATIC member (or a case, which has no unit): only those can answer it
@@ -10176,7 +10176,10 @@ func analyze(sourcePaths: [String], rootDir: String, pkgName: String, deps: DepI
                 if floorProbeR2047 {
                     FileHandle.standardError.write("R2047SITE\t\(caller)\t\(leaf)\t\(site.root ?? "-")\t\(site.typed)\t\(why ?? "skip")\n".data(using: .utf8)!)
                 }
-                guard let w = why, asked.insert(w).inserted, !(whyMap[caller]?.contains(w) ?? false) else { continue }
+                // SOUNDNESS R2094 — dedupe on the reason AND the asked target set. Two sites of one leaf (a plain `x.m` and an
+                // implicit `.m` pattern) share the reason but ask different targets (`ts2`); keying on the reason alone let whichever
+                // site the Set iteration order met first suppress the other, so a disclosure appeared in some runs only.
+                guard let w = why, asked.insert("\(w)\u{0}\(ts2.sorted().joined(separator: "\u{1}"))").inserted, !(whyMap[caller]?.contains(w) ?? false) else { continue }
                 floorPendingR2047.append((caller, ts2, w))
             }
         }

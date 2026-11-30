@@ -10,6 +10,13 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+- **⚠ SOUNDNESS R2094: the floor hedge (R2047) no longer depends on hash order. A unit with two floor sites of one leaf was disclosed in some runs and silent in others.**
+  The floor arm deduped on the reason alone, and a unit's sites are visited in `Set` order, which is seeded per process. Two sites of one leaf share a
+  reason but ask different targets (a literal receiver's member can be any same-named member; an implicit member in a case pattern only a static one),
+  so whichever came first decided whether the other was asked. The same binary on the same tree gave `[]` in some runs and `Unknown` in others (GRDB's
+  `SQLExpression.identifyingRowIDs` gained `dispatch:<untyped>.databaseValue` in 3 of 10 runs on 0.44.1). Now each (reason, target set) is asked, and
+  the sites are visited in a total order. Additive: it only adds disclosure, never removes any.
+
 - **Typer lane T1a (SPEC §2.3 ⟨0.45⟩ DRAFT S-A/S-F/S-G): the zero-execution SwiftPM planner, as experimental `typer-manifest`,
   `typer-plan` and `typer-index` subcommands. No report change: the scan and its output are byte-identical.**
   `Package.swift` is read as DATA by an evaluator with S-G's four properties (no observation primitive, termination by
