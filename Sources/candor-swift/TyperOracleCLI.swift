@@ -187,6 +187,26 @@ func runTyperUSRMapCLI(indexJSON: String, opts: [String: String], toolchain tc: 
         }
         for h in hits { usrToKeys[h.usr, default: []].insert(u.key); keyToUSRs[u.key, default: []].insert(h.usr) }
     }
+    // DESIGN §1.2.1: same-signature conditional definitions share ONE USR, and the store records only the active arm's
+    // `def`. A unit with no `def` because it sits in an inactive or unknown arm joins the USR of its twin — the mapped unit
+    // whose key differs only by the positional `#n` disambiguator — so the USR maps to the UNION of the arm units.
+    func baseKey(_ k: String) -> String { k.range(of: #"#\d+$"#, options: .regularExpression).map { String(k[..<$0.lowerBound]) } ?? k }
+    // Twins are looked for in the SAME FILE only: two modules' same-named units (`A.m()` in P2 and in P2inv) are not arms.
+    var fileOfKey: [String: String] = [:]
+    for u in units { fileOfKey[u.key] = u.file }
+    var byBase: [String: [String]] = [:]
+    for k in keyToUSRs.keys { byBase["\(fileOfKey[k] ?? "")|\(baseKey(k))", default: []].append(k) }
+    for cls in misses.keys.sorted() where cls.hasSuffix("-arm") {
+        var still: [String] = []
+        for entry in misses[cls]! {
+            let k = String(entry.split(separator: " ").first ?? "")
+            if let twins = byBase["\(fileOfKey[k] ?? "")|\(baseKey(k))"], !twins.isEmpty {
+                for t in twins { for u in keyToUSRs[t] ?? [] { usrToKeys[u, default: []].insert(k); keyToUSRs[k, default: []].insert(u) } }
+                misses["union:conditional-twin", default: []].append(entry)
+            } else { still.append(entry) }
+        }
+        misses[cls] = still.isEmpty ? nil : still
+    }
     let oneUSRManyKeys = usrToKeys.filter { $0.value.count > 1 }
     let oneKeyManyUSRs = keyToUSRs.filter { $0.value.count > 1 }
     // Store `def`s of callable kinds no unit claims (declarations candor does not unit-ize).
