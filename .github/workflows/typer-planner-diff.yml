@@ -20,7 +20,7 @@ on:
         required: false
         default: 'false'
       runner:
-        description: 'partition-control runner image (swift-collections needs a toolchain >= its tools version)'
+        description: 'runner image for either job (a pool package needs a toolchain >= its tools version; macos-26 for the full pool)'
         required: false
         default: 'macos-15'
   push:
@@ -74,7 +74,9 @@ jobs:
 
   planner-diff:
     if: github.event.inputs.partition_control != 'true'
-    runs-on: macos-15
+    # macos-15's Swift 6.1 refuses every pool manifest at tools-version >= 6.2 (vapor, swift-collections, swift-syntax, …),
+    # so a push run cannot measure those packages; dispatch with runner=macos-26 for the full pool.
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v6
