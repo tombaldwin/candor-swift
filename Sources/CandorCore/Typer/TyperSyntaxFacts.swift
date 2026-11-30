@@ -69,7 +69,12 @@ public final class PlanBuildConfiguration: BuildConfiguration {
     }
 
     func unknown(_ s: String) -> Undecided { undecided.append(s); return Undecided(what: s) }
-    public func isCustomConditionSet(name: String) throws -> Bool { defines.contains(name) }
+    public func isCustomConditionSet(name: String) throws -> Bool {
+        // `#if $Feature` asks the COMPILER whether it has a language feature (measured: `$RetroactiveAttribute` regions
+        // were read inactive, and the arm-contradiction check caught it). The plan does not decide it.
+        if name.hasPrefix("$") { throw unknown("compiler feature \(name)") }
+        return defines.contains(name)
+    }
     public func hasFeature(name: String) throws -> Bool {
         // An explicitly enabled feature is known; one the language mode might imply is not (the compiler's table).
         if features.contains(name) { return true }
@@ -143,7 +148,8 @@ public struct SyntaxCallSite: Codable, Hashable, Sendable {
     public var form: String
     /// The base name is a parameter or local binding of an enclosing function or closure: the index records no locals.
     public var localCallee: Bool
-    /// `member` form only: the base is a bare local or parameter (`t.handler(…)`), or the compiler's `Builtin`.
+    /// `member` form: the base is a bare local or parameter (`t.handler(…)`), or the compiler's `Builtin`; `call` form:
+    /// `baseIsBuiltin` also marks the `type(of:)` special form.
     public var baseIsLocal: Bool = false
     public var baseIsBuiltin: Bool = false
     /// The whole call expression (rule 2(a) looks at every occurrence inside it).
@@ -278,9 +284,17 @@ final class CallSiteWalker: SyntaxVisitor {
             } else if let cb = c.as(CodeBlockItemListSyntax.self) {
                 for item in cb {
                     if let v = item.item.as(VariableDeclSyntax.self) {
-                        for b in v.bindings { if let p = b.pattern.as(IdentifierPatternSyntax.self) { out.insert(p.identifier.text) } }
+                        // Tuple patterns too: `let (reader, release) = …`.
+                        for b in v.bindings { let pv = PatternNames(viewMode: .sourceAccurate); pv.walk(b.pattern); out.formUnion(pv.names) }
                     }
+                    // A LOCAL type: constructing it is a reference to a local the index does not record.
+                    if let d = item.item.as(StructDeclSyntax.self) { out.insert(d.name.text) }
+                    if let d = item.item.as(ClassDeclSyntax.self) { out.insert(d.name.text) }
+                    if let d = item.item.as(EnumDeclSyntax.self) { out.insert(d.name.text) }
+                    if let d = item.item.as(ActorDeclSyntax.self) { out.insert(d.name.text) }
                     if let g = item.item.as(GuardStmtSyntax.self) { out.formUnion(boundNames(g.conditions)) }
+                    // A LOCAL function (declared in a body, not a type): the index records no locals, its calls included.
+                    if let lf = item.item.as(FunctionDeclSyntax.self) { out.insert(lf.name.text) }
                 }
             } else if let i = c.as(IfExprSyntax.self) {
                 out.formUnion(boundNames(i.conditions))
@@ -311,6 +325,9 @@ final class CallSiteWalker: SyntaxVisitor {
         return out
     }
 
+    // An attribute's arguments (`@attached(member, names: named(X))`) are not calls.
+    override func visit(_ n: AttributeSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+
     // An `#if` condition (`canImport(X)`, `os(…)`, `swift(>=…)`) is not a call.
     override func visit(_ n: IfConfigClauseSyntax) -> SyntaxVisitorContinueKind {
         if let el = n.elements { walk(el) }
@@ -329,8 +346,11 @@ final class CallSiteWalker: SyntaxVisitor {
         }
         if let t = tok {
             let l = t.startLocation(converter: conv)
-            let isLocal = form == "call" && (t.text.hasPrefix("$") || locals(around: n).contains(t.text))
+            let isLocal = (form == "call" || form == "init") && (t.text.hasPrefix("$") || locals(around: n).contains(t.text))
+            // `type(of:)` is a compiler special form, not a declaration.
+            let isSpecialForm = form == "call" && t.text == "type" && n.arguments.first?.label?.text == "of"
             var site = SyntaxCallSite(line: l.line, col: l.column, name: t.text, form: form, localCallee: isLocal, span: typerSpan(n, conv))
+            site.baseIsBuiltin = isSpecialForm
             if form == "member", let base = callee.as(MemberAccessExprSyntax.self)?.base?.as(DeclReferenceExprSyntax.self) {
                 site.baseIsBuiltin = base.baseName.text == "Builtin"
                 site.baseIsLocal = base.baseName.text.hasPrefix("$") || locals(around: n).contains(base.baseName.text)

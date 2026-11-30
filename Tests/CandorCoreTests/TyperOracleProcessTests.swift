@@ -131,6 +131,16 @@ final class TyperOracleProcessTests: XCTestCase {
         XCTAssertEqual(TyperProvenance.draftOrigin(plannerOrigin: "pin"), "pin")
     }
 
+    // A syntax call site the index cannot record (a parameter callee) reads `notIndexed`, never `compiledNoReference`, so
+    // it can never license a removal (DESIGN §1.2 step 3).
+    func testUnindexedCallSiteIsNeverCompiledNoReference() throws {
+        let b = try built()
+        let f = try file(b, "/Arms/Arms.swift")
+        let (u, s) = try at(b, f, fn: "callsLocal", name: "g")
+        XCTAssertEqual(u.binding, .notCompiled(.notIndexed("local")), "\(u.binding)")
+        XCTAssertFalse(b.oracle.licensesRemoval(at: SiteKey(file: f.path, line: s.line, col: s.col), edge: .spelled, callSpan: s.span, name: "g"))
+    }
+
     func testModelEdgesNeverLicenseARemoval() throws {
         let b = try built()
         let f = try file(b, "/Arms/Arms.swift")
