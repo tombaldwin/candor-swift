@@ -10,6 +10,11 @@ with the new build — the AS-EFF-005 guard refuses a cross-build baseline by de
 
 ## Unreleased
 
+## [0.44.3] — 2026-12-01
+
+- Version alignment with the 0.44.3 family patch (candor-rust's disclosure-only hedge lanes). No behaviour change in candor-swift.
+
+
 ## [0.44.2] — 2026-11-30
 
 - **⚠ SOUNDNESS R2094: the floor hedge (R2047) no longer depends on hash order. A unit with two floor sites of one leaf was disclosed in some runs and silent in others.**
